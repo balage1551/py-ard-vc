@@ -290,3 +290,12 @@ Notes:
 - Next: lessons that need libraries (9 Servo, 10 SR04, 11 Keypad, 12 DHT, 14 IR, 15 LedControl, 16 MPU6050/QMI8658,
   19 DS1307, 21 RFID, 22/23 LCD, 31–33 Stepper) — needs library installation from `libs/*.zip` and probably
   Pylance stubs per library; carry `#` comments into the C++; f-string format specs.
+- 2026-11-15 — **Library installation in the extension.** Commands Install Library… (Library Manager search as you
+  type), Install Library from ZIP…, Install Libraries from Folder… (kit `libs/`: new ones preselected, installed and
+  built-in ones skipped), and "Find Library for Foo.h" after a missing-header compile error (workspace ZIPs containing
+  the header first, then Library Manager entries whose `provides_includes` lists it, then name matches — many index
+  entries list no headers, e.g. Adafruit "DHT sensor library"). ZIPs go through `arduino-cli lib install --zip-path`
+  with `ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL=true` set only for that call (no global config change); ZIPs without a
+  top-level folder (kit `DHT.zip` = dht_nonblocking) are extracted with fflate into `<sketchbook>/libraries/<name>`.
+  Kit header names differ from library names (HC-SR04.zip → SR04.h, rfid.zip → MFRC522.h), hence the header lookup.
+  Installed on this machine so far: kit HC-SR04 and DHT (in `Documents\Arduino\libraries`).

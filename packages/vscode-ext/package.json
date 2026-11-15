@@ -58,18 +58,54 @@
         "command": "pyArd.addStubs",
         "title": "Add Arduino API Stubs for Pylance",
         "category": "py-ard"
+      },
+      {
+        "command": "pyArd.installLibrary",
+        "title": "Install Library…",
+        "category": "py-ard"
+      },
+      {
+        "command": "pyArd.installLibraryZip",
+        "title": "Install Library from ZIP…",
+        "category": "py-ard"
+      },
+      {
+        "command": "pyArd.installLibraryFolder",
+        "title": "Install Libraries from Folder…",
+        "category": "py-ard"
       }
     ],
     "menus": {
       "commandPalette": [
-        { "command": "pyArd.transpile", "when": "resourceFilename =~ /\\.ard\\.py$/" },
-        { "command": "pyArd.compile", "when": "resourceFilename =~ /\\.ard\\.py$/" },
-        { "command": "pyArd.upload", "when": "resourceFilename =~ /\\.ard\\.py$/" }
+        {
+          "command": "pyArd.transpile",
+          "when": "resourceFilename =~ /\\.ard\\.py$/"
+        },
+        {
+          "command": "pyArd.compile",
+          "when": "resourceFilename =~ /\\.ard\\.py$/"
+        },
+        {
+          "command": "pyArd.upload",
+          "when": "resourceFilename =~ /\\.ard\\.py$/"
+        }
       ],
       "editor/title": [
-        { "command": "pyArd.compile", "when": "resourceFilename =~ /\\.ard\\.py$/", "group": "navigation@1" },
-        { "command": "pyArd.upload", "when": "resourceFilename =~ /\\.ard\\.py$/", "group": "navigation@2" },
-        { "command": "pyArd.monitor", "when": "resourceFilename =~ /\\.ard\\.py$/", "group": "navigation@3" }
+        {
+          "command": "pyArd.compile",
+          "when": "resourceFilename =~ /\\.ard\\.py$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "pyArd.upload",
+          "when": "resourceFilename =~ /\\.ard\\.py$/",
+          "group": "navigation@2"
+        },
+        {
+          "command": "pyArd.monitor",
+          "when": "resourceFilename =~ /\\.ard\\.py$/",
+          "group": "navigation@3"
+        }
       ]
     },
     "configuration": {
@@ -97,7 +133,12 @@
         },
         "pyArd.compileWarnings": {
           "type": "string",
-          "enum": ["none", "default", "more", "all"],
+          "enum": [
+            "none",
+            "default",
+            "more",
+            "all"
+          ],
           "default": "default",
           "description": "Compiler warning level (arduino-cli --warnings)."
         },
@@ -125,7 +166,8 @@
     "package": "node esbuild.mjs --production && vsce package --no-dependencies --allow-missing-repository --skip-license"
   },
   "dependencies": {
-    "@py-ard/transpiler": "*"
+    "@py-ard/transpiler": "*",
+    "fflate": "^0.8.3"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

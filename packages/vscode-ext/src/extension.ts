@@ -4,9 +4,10 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { isSourceFile, lineFileFor, sketchPathFor, transpile, type Diagnostic } from "@py-ard/transpiler";
 import {
-  findArduinoCli, missingLibraries, parseBoardList, parseBoardListAll, parseCompilerOutput, resolveReportedFile, runCli,
+  findArduinoCli, missingHeaders, parseBoardList, parseBoardListAll, parseCompilerOutput, resolveReportedFile, runCli,
   type CompilerMessage, type Port,
 } from "./arduino.js";
+import { findLibraryForHeader, registerLibraryCommands, type LibraryDeps } from "./libraryCommands.js";
 
 let context: vscode.ExtensionContext;
 let transpileDiagnostics: vscode.DiagnosticCollection;
@@ -39,6 +40,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
     command("pyArd.selectPort", selectPort),
     command("pyArd.monitor", openMonitor),
     command("pyArd.addStubs", () => addStubs(true)),
+    ...registerLibraryCommands(libraryDeps),
 
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (!isPyArd(doc)) return;
@@ -228,9 +230,9 @@ async function compile(): Promise<Compiled | undefined> {
   publishCompilerMessages(messages, sketchDir);
 
   if (result.code !== 0) {
-    const missing = missingLibraries(messages);
+    const missing = missingHeaders(messages);
     if (missing.length) {
-      void offerLibraryInstall(cli, missing);
+      void offerHeaderInstall(missing);
     } else {
       void vscode.window.showErrorMessage("py-ard: compilation failed — see the Problems panel.", "Show Output").then((c) => c && output.show());
     }
@@ -330,19 +332,29 @@ function lineRange(file: string, line: number, column?: number): vscode.Range {
   return new vscode.Range(line, start, line, Math.max(start + 1, text.trimEnd().length));
 }
 
-async function offerLibraryInstall(cli: string, libraries: string[]): Promise<void> {
-  const list = libraries.join(", ");
-  const choice = await vscode.window.showErrorMessage(`py-ard: missing librar${libraries.length > 1 ? "ies" : "y"} ${list}.`, `Install ${list}`, "Show Output");
-  if (choice === "Show Output") return output.show();
-  if (!choice) return;
-  const result = await runWithProgress(`Installing ${list}`, cli, ["lib", "install", ...libraries]);
-  if (result?.code === 0) {
-    void vscode.window.showInformationMessage(`py-ard: installed ${list}. Compile again.`, "Compile").then((c) => c && compile());
-  } else if (result) {
+const libraryDeps: LibraryDeps = {
+  requireCli: () => requireCli(),
+  get output() {
+    return output;
+  },
+  afterInstall: (message) => {
+    const doc = vscode.window.activeTextEditor?.document;
+    const canCompile = doc !== undefined && isPyArd(doc);
     void vscode.window
-      .showErrorMessage(`py-ard: could not install ${list}; the library may have a different name (try 'arduino-cli lib search').`, "Show Output")
-      .then((c) => c && output.show());
-  }
+      .showInformationMessage(`py-ard: ${message}.`, ...(canCompile ? ["Compile"] : []))
+      .then((c) => {
+        if (c === "Compile") void compile();
+      });
+  },
+};
+
+async function offerHeaderInstall(headers: string[]): Promise<void> {
+  const header = headers[0];
+  const more = headers.length > 1 ? ` (also missing: ${headers.slice(1).join(", ")})` : "";
+  const find = `Find Library for ${header}`;
+  const choice = await vscode.window.showErrorMessage(`py-ard: ${header} not found — a library is missing${more}.`, find, "Show Output");
+  if (choice === "Show Output") output.show();
+  else if (choice === find) await findLibraryForHeader(libraryDeps, header);
 }
 
 // ================================================================ board / port / monitor

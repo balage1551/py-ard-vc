@@ -52,6 +52,13 @@ In a `*.ard.py` file:
 - `print()` works without `Serial.begin()`: py-ard adds it to `setup()` with `pyArd.monitorBaudRate` if the sketch has none.
 - Compile transpiles, writes `X/X.ino`, runs `arduino-cli compile`; compiler errors appear on the `.ard.py` line
   they come from (via `#line`). A missing library (`Foo.h: No such file`) gets an "Install Foo" button.
+- Libraries (command palette):
+  - **py-ard: Install Library…** — searches the Arduino Library Manager as you type.
+  - **py-ard: Install Library from ZIP…** / **Install Libraries from Folder…** — e.g. the kit's `libs/*.zip`; the folder
+    command preselects new libraries and skips ones that are installed or built into the Arduino tools.
+    ZIPs without a top-level folder (the kit's `DHT.zip`) are extracted into the sketchbook's `libraries/` folder.
+  - After a failed compile with a missing header, **Find Library for Foo.h** offers workspace ZIPs containing that
+    header first, then Library Manager libraries that list it (or whose name matches).
 - Upload compiles first, closes a serial monitor opened by the extension (it would lock the port) and reopens it afterwards.
 - Serial monitor: `arduino-cli monitor` in a terminal; baud rate from `pyArd.monitorBaudRate` (default 9600).
 - **py-ard: Add Arduino API Stubs for Pylance** puts `__builtins__.pyi` into the workspace root so Pylance knows

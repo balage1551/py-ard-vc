@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  findArduinoCli, missingLibraries, parseBoardList, parseBoardListAll, parseCompilerOutput, resolveReportedFile,
+  findArduinoCli, missingHeaders, parseBoardList, parseBoardListAll, parseCompilerOutput, resolveReportedFile,
 } from "../src/arduino.js";
 
 describe("findArduinoCli", () => {
@@ -70,8 +70,8 @@ describe("parseCompilerOutput", () => {
     ]);
   });
 
-  it("finds missing libraries", () => {
-    expect(missingLibraries(parseCompilerOutput(output))).toEqual(["Servo"]);
+  it("finds missing headers", () => {
+    expect(missingHeaders(parseCompilerOutput(output))).toEqual(["Servo.h"]);
   });
 });
 

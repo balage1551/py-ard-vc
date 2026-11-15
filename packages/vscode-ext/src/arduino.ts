@@ -50,12 +50,19 @@ export interface RunOptions {
   cwd?: string;
   onOutput?: (text: string) => void;
   signal?: AbortSignal;
+  /** Extra environment variables (e.g. ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL). */
+  env?: Record<string, string>;
 }
 
 /** Runs arduino-cli with an argument array (no shell, so paths with spaces are safe). */
 export function runCli(cli: string, args: string[], options: RunOptions = {}): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cli, args, { cwd: options.cwd, signal: options.signal, windowsHide: true });
+    const child = spawn(cli, args, {
+      cwd: options.cwd,
+      signal: options.signal,
+      windowsHide: true,
+      env: options.env ? { ...process.env, ...options.env } : process.env,
+    });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8");
@@ -150,11 +157,11 @@ export function parseCompilerOutput(output: string): CompilerMessage[] {
   return messages;
 }
 
-/** Headers reported missing (`fatal error: Servo.h: No such file or directory`) → library name guesses. */
-export function missingLibraries(messages: CompilerMessage[]): string[] {
+/** Headers reported missing (`fatal error: Servo.h: No such file or directory`) → ["Servo.h"]. */
+export function missingHeaders(messages: CompilerMessage[]): string[] {
   const names = new Set<string>();
   for (const m of messages) {
-    const hit = /^([\w.\-/]+)\.h: No such file or directory/.exec(m.message);
+    const hit = /^([\w.\-/]+\.h): No such file or directory/.exec(m.message);
     if (hit) names.add(path.posix.basename(hit[1]));
   }
   return [...names];
