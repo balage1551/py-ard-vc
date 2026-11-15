@@ -228,7 +228,7 @@ class AstBuilder {
       try {
         for (const p of splitFString(body)) {
           if (p.kind === "text") parts.push(p);
-          else parts.push({ kind: "expr", expr: this.embeddedExpr(p.source, locOf(t)) });
+          else parts.push({ kind: "expr", expr: this.embeddedExpr(p.source, locOf(t)), ...(p.spec !== undefined ? { spec: p.spec } : {}) });
         }
       } catch (e) {
         this.error(locOf(t), (e as Error).message);

@@ -299,3 +299,19 @@ Notes:
   top-level folder (kit `DHT.zip` = dht_nonblocking) are extracted with fflate into `<sketchbook>/libraries/<name>`.
   Kit header names differ from library names (HC-SR04.zip → SR04.h, rfid.zip → MFRC522.h), hence the header lookup.
   Installed on this machine so far: kit HC-SR04 and DHT (in `Documents\Arduino\libraries`).
+- 2026-11-15 — **All Elegoo lessons ported** (31 sketches for lessons 4–33; lesson 16 has two). The library lessons
+  (7, 9–12, 14–16, 19, 21–23, 31–33) use the kit libraries, now installed from `libs/*.zip`. All 33 examples-py sketches
+  compile with `--warnings all` and no warnings in generated code; pyright reports nothing but the (silenced) C++-only imports.
+  Flash vs. the C++ originals: equal or within ~1–2 % for most; smaller where repetition became a loop (lesson 15: 2228
+  vs 2570) or an f-string replaced sprintf (lesson 18: 1912 vs 3074); QMI-8658 is larger (`list[str]` → `String[]`).
+  New transpiler features for these lessons:
+  - `byref(x)` → `&x` for C++ out-parameters (DHT `measure`, IRremote `decode`, MFRC522 dump); counts as a mutation.
+  - type-name casts: `byte(0)`, `ulong(x)`, `uint8_t(x)`, … → `(byte)0`, …
+  - f-string format specs `.Nf`, `f`, `d`, `x`, `b`, `o` (→ `String(x, N)` / `String(x, HEX)`); inside `print()` an
+    f-string is printed piece by piece (`Serial.print(t, 1)`), so no String object is built — saves ~1.5 KB flash.
+  - nested library types / static members: `MFRC522.MIFARE_Key()` → `MFRC522::MIFARE_Key key;` (capitalised attribute
+    of an imported name).
+  - `list[char]` initialised with one-character strings → `char a[] = {'1', 'A', …}` (Keypad keymap).
+  - arrays are never `const` any more: library functions take plain pointers (`Keypad(…, byte* rowPins, …)`).
+  - stubs: `byref`, `log`/`exp`/trig functions, `__DATE__`/`__TIME__`.
+- Not verified on hardware yet except Lesson 5 (all others: compiled only).

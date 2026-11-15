@@ -18,7 +18,7 @@ void loop() {
   int value = analogRead(adc_id);
 
   if ((HistoryValue >= value && HistoryValue - value > 10) || (HistoryValue < value && value - HistoryValue > 10)) {
-    Serial.println(String("ADC") + adc_id + " level is " + value);
+    Serial.print(F("ADC")); Serial.print(adc_id); Serial.print(F(" level is ")); Serial.println(value);
     HistoryValue = value;
   }
 }

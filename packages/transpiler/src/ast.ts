@@ -25,7 +25,7 @@ export type CompareOp = "<" | ">" | "==" | "!=" | "<=" | ">=";
 export type UnaryOp = "+" | "-" | "~" | "not";
 
 /** Part of an f-string: literal text or an embedded expression. */
-export type FStringPart = { kind: "text"; value: string } | { kind: "expr"; expr: Expr };
+export type FStringPart = { kind: "text"; value: string } | { kind: "expr"; expr: Expr; spec?: string };
 
 export type Expr =
   | { kind: "Name"; id: string; loc: Loc }

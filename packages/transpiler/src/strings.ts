@@ -83,7 +83,7 @@ export function cStringLiteral(value: string): string {
 /** A raw f-string segment: decoded literal text, or the source text of an embedded expression. */
 export type RawFStringPart =
   | { kind: "text"; value: string }
-  | { kind: "expr"; source: string; offset: number };
+  | { kind: "expr"; source: string; offset: number; spec?: string };
 
 /**
  * Splits an f-string body into literal text and `{expression}` parts. `{{` and `}}` are literal braces.
@@ -107,22 +107,27 @@ export function splitFString(body: string): RawFStringPart[] {
       const start = i + 1;
       let depth = 0;
       let j = start;
+      let specStart = -1;
       for (; j < body.length; j++) {
         const c = body[j];
+        if (specStart >= 0) {
+          if (c === "}") break;
+          if (c === "{") throw new Error("nested {…} in an f-string format spec is not supported");
+          continue;
+        }
         if (c === "(" || c === "[" || c === "{") depth++;
         else if (c === ")" || c === "]" || (c === "}" && depth > 0)) depth--;
         else if (c === "}" && depth === 0) break;
         else if (c === "'" || c === '"') throw new Error("string literals inside f-string expressions are not supported");
-        else if ((c === ":" || c === "!") && depth === 0 && body[j + 1] !== "=") {
-          throw new Error("f-string format specs and conversions ({x:...}, {x!r}) are not supported yet");
-        }
+        else if (c === "!" && depth === 0 && body[j + 1] !== "=") throw new Error("f-string conversions ({x!r}, {x!s}) are not supported");
+        else if (c === ":" && depth === 0) specStart = j + 1;
       }
       if (j >= body.length) throw new Error("unterminated '{' in f-string");
-      const source = body.slice(start, j);
+      const source = body.slice(start, specStart >= 0 ? specStart - 1 : j);
       if (source.trim() === "") throw new Error("empty expression in f-string");
       if (text) parts.push({ kind: "text", value: decodeEscapes(text) });
       text = "";
-      parts.push({ kind: "expr", source, offset: start });
+      parts.push({ kind: "expr", source, offset: start, ...(specStart >= 0 ? { spec: body.slice(specStart, j) } : {}) });
       i = j + 1;
     } else {
       text += ch;

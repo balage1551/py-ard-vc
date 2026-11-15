@@ -12,7 +12,7 @@ void loop();
 const int LED = 13;
 const float SCALE = 2.5;
 const String GREETING = "hi";
-const int pins[] = {2, 3, 4};
+int pins[] = {2, 3, 4};
 int readings[] = {0, 0, 0};
 const long big = 100000L;
 const int mask = 0xF0;

@@ -6,7 +6,7 @@ void sevenSegWrite(byte digit);
 void loop();
 
 #line 5 "_75hc.ard.py"
-const byte seven_seg_digits[] = {0b11111100, 0b01100000, 0b11011010, 0b11110010, 0b01100110, 0b10110110, 0b10111110, 0b11100000, 0b11111110, 0b11100110};
+byte seven_seg_digits[] = {0b11111100, 0b01100000, 0b11011010, 0b11110010, 0b01100110, 0b10110110, 0b10111110, 0b11100000, 0b11111110, 0b11100110};
 
 #line 18 "_75hc.ard.py"
 const int latchPin = 3;

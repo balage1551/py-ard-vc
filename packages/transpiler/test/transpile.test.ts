@@ -69,7 +69,8 @@ describe("globals", () => {
     expect(code).toContain("const int LED = 13;");
     expect(code).toContain("int counter = 0;");
     expect(code).toContain('const String name = "x";');
-    expect(code).toContain("const int pins[] = {1, 2};");
+    expect(code).toContain("int pins[] = {1, 2};"); // arrays stay mutable: libraries take plain pointers
+    expect(code).not.toContain("const int pins[]");
     expect(code).toContain("int buf[] = {0, 0};");
   });
 
@@ -146,6 +147,44 @@ describe("statements", () => {
     expect(code).toContain("const int pin = A0;");
   });
 
+  it("formats f-string values with .Nf, d, x, b and o", () => {
+    expect(loopBody('t = 21.456\nn = 255\ns = f"T={t:.1f} {t:.3} {t:f} n={n:d} {n:x} {n:b} {n:o}"')[2]).toBe(
+      'String s = String("T=") + String(t, 1) + " " + String(t, 3) + " " + String(t, 6) + " n=" + String(n) + " " + String(n, HEX) + " " + String(n, BIN) + " " + String(n, OCT);',
+    );
+  });
+
+  it("treats a global passed to byref() as modified (not const)", () => {
+    const code = cpp(`t = 0.0\n${MAIN}def f():\n    if dht.measure(byref(t)):\n        print(t)\n`);
+    expect(code).toContain("float t = 0.0;");
+    expect(code).not.toContain("const float t");
+  });
+
+  it("translates byref() to the address-of operator", () => {
+    expect(loopBody("t = 0.0\nh = 0.0\nif dht.measure(byref(t), byref(h)):\n    pass\nshow(byref(card.uid))")).toEqual([
+      "float t = 0.0;",
+      "float h = 0.0;",
+      "if (dht.measure(&t, &h)) {",
+      "}",
+      "show(&card.uid);",
+    ]);
+  });
+
+  it("translates type-name calls to casts", () => {
+    expect(loopBody("lc.setRow(0, 1, byte(0))\nt = ulong(x) + uint8_t(y)")).toEqual(["lc.setRow(0, 1, (byte)0);", "unsigned long t = (unsigned long)x + (uint8_t)y;"]);
+  });
+
+  it("constructs nested library types and accesses static members with ::", () => {
+    const code = cpp(`from MFRC522 import MFRC522\nkey = MFRC522.MIFARE_Key()\nreader = MFRC522(10, 9)\n${MAIN}def f():\n    t = MFRC522.PICC_TYPE_MIFARE_1K\n    reader.PCD_Init()\n`);
+    expect(code).toContain("MFRC522::MIFARE_Key key;");
+    expect(code).toContain("MFRC522 reader(10, 9);");
+    expect(code).toContain("auto t = MFRC522::PICC_TYPE_MIFARE_1K;");
+    expect(code).toContain("reader.PCD_Init();");
+  });
+
+  it("writes one-character strings in a char array as char literals", () => {
+    expect(cpp(`keys: list[char] = ["1", "A", "*", "'"]\n${MAIN}`)).toContain(`char keys[] = {'1', 'A', '*', '\\''};`);
+  });
+
   it("translates ord() and chr()", () => {
     expect(loopBody("c = ord('a')\nq = ord(\"'\")\nprint(chr(c + 1))")).toEqual(["int c = 'a';", "int q = '\\'';", "Serial.println((char)(c + 1));"]);
   });
@@ -187,6 +226,15 @@ describe("statements", () => {
     expect(custom).toContain("Serial.begin(115200);");
     expect(cpp(`def setup():\n    Serial.begin(57600)\n\ndef loop():\n    print("hi")\n`)).not.toContain("added by py-ard");
     expect(cpp(MAIN)).not.toContain("Serial.begin");
+  });
+
+  it("prints f-strings piece by piece, without building a String", () => {
+    expect(loopBody('t = 21.5\nn = 7\nprint(f"T = {t:.1f} C, n={n:x}!")\nprint(f"{n}", end="")')).toEqual([
+      "float t = 21.5;",
+      "int n = 7;",
+      'Serial.print(F("T = ")); Serial.print(t, 1); Serial.print(F(" C, n=")); Serial.print(n, HEX); Serial.println(F("!"));',
+      "Serial.print(n);",
+    ]);
   });
 
   it("translates print() to Serial with F() literals", () => {
@@ -270,7 +318,9 @@ describe("errors", () => {
     ["range step not literal", `${MAIN}def f():\n    for i in range(0, 10, s):\n        pass\n`, /step of range\(\) must be a non-zero integer literal/],
     ["setup with params", "def setup(x: int):\n    pass\ndef loop():\n    pass\n", /setup\(\) must take no parameters/],
     ["C++ keyword name", `${MAIN}def f():\n    new = 1\n`, /'new' is a C\+\+ keyword/],
-    ["f-string format spec", `${MAIN}def f():\n    s = f"{x:.2f}"\n`, /format specs/],
+    ["f-string width spec", `${MAIN}def f():\n    s = f"{x:>5}"\n`, /format '\{…:>5\}' is not supported/],
+    ["f-string conversion", `${MAIN}def f():\n    s = f"{x!r}"\n`, /conversions .* are not supported/],
+    ["byref of an expression", `${MAIN}def f():\n    g(byref(1 + 2))\n`, /byref\(\) needs a variable/],
     ["wrong arg count", `${MAIN}def f(a: int):\n    pass\ndef g():\n    f()\n`, /f\(\) takes 1 argument\(s\), got 0/],
     ["uninferable hoisted local", `${MAIN}def f():\n    v = 0\n    if c:\n        w = g()\n    print(w)\n`, /cannot infer the type of 'w'/],
     ["reassigned const", `K = 1\n${MAIN}def f():\n    global K\n    K = 2\n`, /^$/],

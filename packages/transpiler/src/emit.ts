@@ -83,6 +83,23 @@ const RESERVED_DECL_NAMES = new Set([...CPP_KEYWORDS].filter((k) => k !== "setup
 
 const ARITH_BUILTINS = new Set(["abs", "min", "max", "constrain"]);
 
+/** Type names usable as casts: byte(x) → (byte)x. (int/float/bool/str have Python semantics, handled separately.) */
+const CAST_TYPES: Record<string, string> = {
+  byte: "byte",
+  word: "word",
+  long: "long",
+  ulong: "unsigned long",
+  uint: "unsigned int",
+  char: "char",
+  double: "double",
+  uint8_t: "uint8_t",
+  int8_t: "int8_t",
+  uint16_t: "uint16_t",
+  int16_t: "int16_t",
+  uint32_t: "uint32_t",
+  int32_t: "int32_t",
+};
+
 /** Return types of Serial (Serial1, …) methods. */
 const SERIAL_RETURN_TYPES: Record<string, CType> = {
   available: INT,
@@ -224,12 +241,13 @@ class Emitter {
         let base = target;
         while (base && (base.kind === "Subscript" || base.kind === "Attribute")) base = base.value;
         if (base?.kind === "Name" && target !== base && !assignedLocal.has(base.id)) this.mutated.add(base.id);
-        // bitSet(x, n) & co. are C macros that assign to their first argument
-        if (s.kind === "ExprStmt" && s.expr.kind === "Call" && s.expr.func.kind === "Name" && MUTATING_MACROS.has(s.expr.func.id)) {
-          let arg = s.expr.args[0];
+        // bitSet(x, n) & co. are C macros that assign to their first argument; byref(x) lets C++ code write to x
+        forEachCall(s, (call) => {
+          if (call.func.kind !== "Name" || !(MUTATING_MACROS.has(call.func.id) || call.func.id === "byref")) return;
+          let arg = call.args[0];
           while (arg && (arg.kind === "Subscript" || arg.kind === "Attribute")) arg = arg.value;
           if (arg?.kind === "Name") this.mutated.add(arg.id);
-        }
+        });
       });
       for (const n of declaredGlobal) {
         if (!globalNames.has(n)) {
@@ -273,7 +291,8 @@ class Emitter {
     this.checkDeclName(name, s.loc);
     const value = s.value;
     const type = this.silently(() => this.declType(s.kind === "AnnAssign" ? s.annotation : undefined, value, s.loc));
-    const isConst = !this.mutated.has(name) && value !== undefined && isLiteralInit(value) && !type.object && !type.volatile;
+    // Arrays stay mutable: library functions take plain pointers (Keypad(…, byte* rowPins, …)).
+    const isConst = !this.mutated.has(name) && value !== undefined && isLiteralInit(value) && !type.object && !type.volatile && !type.array;
     this.globals.set(name, { name, stmt: s, value, type, isConst });
   }
 
@@ -305,9 +324,24 @@ class Emitter {
     return e.literal ? STRING : e.t;
   }
 
+  /** `LiquidCrystal(…)` → "LiquidCrystal"; `MFRC522.MIFARE_Key()` → "MFRC522::MIFARE_Key" (nested type). */
   private constructedClass(value: Expr): string | undefined {
-    if (value.kind === "Call" && value.func.kind === "Name" && this.imported.has(value.func.id)) return value.func.id;
+    if (value.kind !== "Call") return undefined;
+    const scoped = this.scopedName(value.func);
+    if (scoped) return scoped;
+    if (value.func.kind === "Name" && this.imported.has(value.func.id)) return value.func.id;
     return undefined;
+  }
+
+  /**
+   * `Lib.Member` where Lib is an imported name and Member starts with a capital letter is a nested
+   * type or static constant in C++: `MFRC522.MIFARE_Key` → `MFRC522::MIFARE_Key`.
+   */
+  private scopedName(e: Expr): string | undefined {
+    if (e.kind !== "Attribute" || !/^[A-Z]/.test(e.attr)) return undefined;
+    if (e.value.kind === "Name" && this.imported.has(e.value.id) && !this.isUserName(e.value.id)) return `${e.value.id}::${e.attr}`;
+    const inner = this.scopedName(e.value);
+    return inner ? `${inner}::${e.attr}` : undefined;
   }
 
   private annotationType(ann: TypeAnn): CType {
@@ -342,7 +376,7 @@ class Emitter {
     if (!g.value) {
       this.line(`${declare(g.type, g.name)};`, line);
     } else if (g.value.kind === "List") {
-      this.line(`${prefix}${declare(g.type, g.name)} = ${this.arrayInit(g.value)};`, line);
+      this.line(`${prefix}${declare(g.type, g.name)} = ${this.arrayInit(g.value, g.type)};`, line);
     } else {
       this.line(`${prefix}${declare(g.type, g.name)} = ${this.expr(g.value).c};`, line);
     }
@@ -354,8 +388,10 @@ class Emitter {
     return call.args.length === 0 ? `${cls} ${name};` : `${cls} ${name}(${call.args.map((a) => this.expr(a).c).join(", ")});`;
   }
 
-  private arrayInit(list: Expr & { kind: "List" }): string {
-    return `{${list.elts.map((e) => this.expr(e).c).join(", ")}}`;
+  /** `{1, 2, 3}`; for a char array, one-character strings become char literals (`'A'`). */
+  private arrayInit(list: Expr & { kind: "List" }, type?: CType): string {
+    const char = type?.base === "char";
+    return `{${list.elts.map((e) => (char && e.kind === "Str" && e.value.length === 1 ? charLiteral(e.value) : this.expr(e).c)).join(", ")}}`;
   }
 
   // ================================================================ functions
@@ -602,7 +638,7 @@ class Emitter {
           const init = isString(local.type) || local.type.object ? "" : local.type.base === "bool" ? " = false" : " = 0";
           return this.line(`${declare(local.type, target.id)}${init};`, line);
         }
-        const init = value.kind === "List" ? this.arrayInit(value) : this.expr(value).c;
+        const init = value.kind === "List" ? this.arrayInit(value, local.type) : this.expr(value).c;
         return this.line(`${declare(local.type, target.id)} = ${init};`, line);
       }
       if (!value) return; // bare annotation of an existing variable
@@ -719,7 +755,7 @@ class Emitter {
       }
       const t = this.declType(undefined, iter, iter.loc);
       const tmp = `${s.target}_items_${line}`;
-      this.line(`const ${declare(t, tmp)} = ${this.arrayInit(iter)};`, line);
+      this.line(`const ${declare(t, tmp)} = ${this.arrayInit(iter, t)};`, line);
       local.type = elementOf(t);
       local.declared = true;
       this.line(`for (${local.type.base} ${s.target} : ${tmp}) {`, line);
@@ -759,6 +795,11 @@ class Emitter {
     const parts: string[] = [];
     call.args.forEach((a, i) => {
       if (i > 0 && sep !== "") parts.push(printArg(sep));
+      if (a.kind === "FString") {
+        // print(f"T = {t:.1f}") → Serial.print(F("T = ")); Serial.print(t, 1); — no String object needed
+        parts.push(...this.fstringPrintArgs(a));
+        return;
+      }
       const e = this.expr(a);
       parts.push(a.kind === "Str" ? printArg(a.value) : e.c);
     });
@@ -770,6 +811,29 @@ class Emitter {
       calls.push(`Serial.print(${printArg(end)});`);
     }
     return calls.join(" ");
+  }
+
+  /** Serial.print arguments for the parts of an f-string; format specs map to print's second argument. */
+  private fstringPrintArgs(e: Expr & { kind: "FString" }): string[] {
+    const args: string[] = [];
+    for (const part of e.parts) {
+      if (part.kind === "text") {
+        if (part.value !== "") args.push(printArg(part.value));
+        continue;
+      }
+      const x = this.expr(part.expr);
+      const spec = part.spec ?? "";
+      const decimals = /^\.(\d+)f?$/.exec(spec);
+      const second = decimals ? decimals[1] : ({ "": "", d: "", f: "6", x: "HEX", b: "BIN", o: "OCT" } as Record<string, string>)[spec];
+      if (second === undefined) {
+        this.formatSpec(x, spec, e.loc); // reports the unsupported spec
+        args.push(x.c);
+      } else {
+        args.push(second ? `${x.c}, ${second}` : x.c);
+      }
+    }
+    if (args.length === 0) args.push(printArg(""));
+    return args;
   }
 
   /** Condition with Python truthiness for strings. */
@@ -839,6 +903,8 @@ class Emitter {
       case "Call":
         return this.call(e);
       case "Attribute": {
+        const scoped = this.scopedName(e);
+        if (scoped) return { c: scoped, p: PREC.primary, t: AUTO };
         const v = this.expr(e.value);
         return { c: `${this.wrap(v, PREC.primary)}.${e.attr}`, p: PREC.primary, t: AUTO };
       }
@@ -938,6 +1004,30 @@ class Emitter {
     }
   }
 
+  /**
+   * f-string format specs Arduino's String can do: `.2f`/`.2` → String(x, 2), `f` → 6 decimals,
+   * `d` → String(x), `x`/`b`/`o` → String(x, HEX/BIN/OCT). Width, fill and alignment are not supported.
+   */
+  private formatSpec(x: CExpr, spec: string, loc: Loc): string | undefined {
+    if (spec === "") return undefined;
+    const decimals = /^\.(\d+)f?$/.exec(spec);
+    if (decimals) return `String(${x.c}, ${decimals[1]})`;
+    switch (spec) {
+      case "f":
+        return `String(${x.c}, 6)`;
+      case "d":
+        return `String(${x.c})`;
+      case "x":
+        return `String(${x.c}, HEX)`;
+      case "b":
+        return `String(${x.c}, BIN)`;
+      case "o":
+        return `String(${x.c}, OCT)`;
+    }
+    this.error(loc, `f-string format '{…:${spec}}' is not supported; py-ard supports .Nf, f, d, x, b and o`);
+    return undefined;
+  }
+
   private fstring(e: Expr & { kind: "FString" }): CExpr {
     const pieces: string[] = [];
     for (const part of e.parts) {
@@ -945,7 +1035,9 @@ class Emitter {
         pieces.push(cStringLiteral(part.value));
       } else {
         const x = this.expr(part.expr);
-        pieces.push(pieces.length === 0 && !isString(x.t) ? `String(${x.c})` : this.wrap(x, PREC.add + 1));
+        const formatted = part.spec !== undefined ? this.formatSpec(x, part.spec, e.loc) : undefined;
+        if (formatted) pieces.push(formatted);
+        else pieces.push(pieces.length === 0 && !isString(x.t) ? `String(${x.c})` : this.wrap(x, PREC.add + 1));
       }
     }
     if (pieces.length === 0) return { c: `String("")`, p: PREC.primary, t: STRING };
@@ -1041,6 +1133,20 @@ class Emitter {
       }
       case "round":
         return verbatim(id, LONG);
+      case "byref": {
+        // byref(x) → &x: pass a variable to a C++ function that writes into it (out-parameter)
+        const x = one();
+        if (x && e.args[0].kind !== "Name" && e.args[0].kind !== "Attribute" && e.args[0].kind !== "Subscript") {
+          this.error(e.loc, "byref() needs a variable, e.g. byref(temperature)");
+        }
+        return { c: `&${x ? this.wrap(x, PREC.unary) : "0"}`, p: PREC.unary, t: AUTO };
+      }
+    }
+    const castType = CAST_TYPES[id];
+    if (castType) {
+      // byte(x), ulong(x), uint8_t(x), … → C-style casts
+      const x = one();
+      return { c: `(${castType})${x ? this.wrap(x, PREC.unary) : "0"}`, p: PREC.unary, t: { base: castType } };
     }
     if (ARITH_BUILTINS.has(id)) {
       const a = args();
@@ -1191,6 +1297,21 @@ function collectOccurrences(body: Stmt[]) {
       return !!block && (uses.get(name) ?? []).every((c) => c.includes(block));
     },
   };
+}
+
+/** Visits every call in a statement's own expressions (not in nested blocks). */
+function forEachCall(s: Stmt, visit: (call: Expr & { kind: "Call" }) => void): void {
+  const walk = (n: unknown): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) {
+      n.forEach(walk);
+      return;
+    }
+    const node = n as { kind?: string };
+    if (node.kind === "Call") visit(node as Expr & { kind: "Call" });
+    for (const [k, v] of Object.entries(node)) if (k !== "body" && k !== "orelse" && k !== "loc") walk(v);
+  };
+  walk(s);
 }
 
 /** True when some function calls print() but no function calls Serial.begin(...). */
