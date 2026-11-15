@@ -56,7 +56,7 @@
       },
       {
         "command": "pyArd.addStubs",
-        "title": "Add Arduino API Stubs for Pylance",
+        "title": "Add / Update Pylance Stubs (Arduino API + Libraries)",
         "category": "py-ard"
       },
       {

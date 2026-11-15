@@ -61,7 +61,13 @@ In a `*.ard.py` file:
     header first, then Library Manager libraries that list it (or whose name matches).
 - Upload compiles first, closes a serial monitor opened by the extension (it would lock the port) and reopens it afterwards.
 - Serial monitor: `arduino-cli monitor` in a terminal; baud rate from `pyArd.monitorBaudRate` (default 9600).
-- **py-ard: Add Arduino API Stubs for Pylance** puts `__builtins__.pyi` into the workspace root so Pylance knows
-  `pinMode`, `HIGH`, `Serial`, `byte`, `volatile[...]` … without imports (offered once when a `.ard.py` opens).
+- **py-ard: Add / Update Pylance Stubs (Arduino API + Libraries)** gives Pylance completions and checks for the
+  Arduino API and every installed library (offered when a `.ard.py` opens; library stubs are refreshed after each
+  library install):
+  - `typings/Arduino.pyi` — the core API (`pinMode`, `HIGH`, `Serial`, `Print`/`Stream`, `byte`, `volatile[...]`, `byref`, …),
+    and `__builtins__.pyi` (`from Arduino import *`) so sketches need no import for it;
+  - `typings/<Header>.pyi` — generated from each installed library's C++ header (classes, methods, constructors,
+    constants, enums, nested types, global objects like `Wire`), so `lcd.` lists LiquidCrystal's methods;
+  - sets `reportMissingModuleSource: none` (stubs have no Python source behind them — expected).
 - Settings: `pyArd.arduinoCliPath` (default searches PATH and `C:\Program Files\Arduino CLI`), `pyArd.fqbn`, `pyArd.port`,
   `pyArd.monitorBaudRate`, `pyArd.compileWarnings`, `pyArd.headerOverrides`, `pyArd.transpileOnSave`.

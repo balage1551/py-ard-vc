@@ -8,6 +8,7 @@ import {
   type CompilerMessage, type Port,
 } from "./arduino.js";
 import { findLibraryForHeader, registerLibraryCommands, type LibraryDeps } from "./libraryCommands.js";
+import { hasCoreStubs, writeCoreStubs, writeLibraryStubs, type LibraryStubResult } from "./stubFiles.js";
 
 let context: vscode.ExtensionContext;
 let transpileDiagnostics: vscode.DiagnosticCollection;
@@ -39,7 +40,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
     command("pyArd.selectBoard", selectBoard),
     command("pyArd.selectPort", selectPort),
     command("pyArd.monitor", openMonitor),
-    command("pyArd.addStubs", () => addStubs(true)),
+    command("pyArd.addStubs", () => addStubs()),
     ...registerLibraryCommands(libraryDeps),
 
     vscode.workspace.onDidSaveTextDocument((doc) => {
@@ -338,6 +339,7 @@ const libraryDeps: LibraryDeps = {
     return output;
   },
   afterInstall: (message) => {
+    void refreshAllLibraryStubs(); // new library → Pylance should know its classes
     const doc = vscode.window.activeTextEditor?.document;
     const canCompile = doc !== undefined && isPyArd(doc);
     void vscode.window
@@ -466,57 +468,69 @@ function updateStatusBar(): void {
 
 // ================================================================ Pylance stubs
 
-const STUBS_FILE = "__builtins__.pyi";
-
 const stubsAskedThisSession = new Set<string>();
 
 /**
- * Offers the stubs when a .ard.py is opened in a folder without them: once per session,
- * or never again after "Don't Ask Again". Ignoring the notification asks again next session.
+ * Offers the stubs when a .ard.py is opened in a folder without them (or with the old single-file
+ * layout): once per session, or never again after "Don't Ask Again".
  */
 async function offerStubs(doc: vscode.TextDocument): Promise<void> {
   const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
-  if (!folder || fs.existsSync(path.join(folder.uri.fsPath, STUBS_FILE))) return;
+  if (!folder || hasCoreStubs(folder.uri.fsPath)) return;
   const key = folder.uri.toString();
   if (stubsAskedThisSession.has(key) || context.workspaceState.get(`stubsNever:${key}`)) return;
   stubsAskedThisSession.add(key);
   const choice = await vscode.window.showInformationMessage(
-    `py-ard: Pylance does not know pinMode, HIGH, Serial, … yet. Add Arduino API stubs (${STUBS_FILE} in ${folder.name})?`,
+    `py-ard: Pylance does not know the Arduino API and libraries yet (pinMode, Serial, lcd.print, …). Add stubs to ${folder.name}?`,
     "Add Stubs",
     "Don't Ask Again",
   );
-  if (choice === "Add Stubs") await addStubs(false, folder);
+  if (choice === "Add Stubs") await addStubs(folder);
   else if (choice === "Don't Ask Again") await context.workspaceState.update(`stubsNever:${key}`, true);
 }
 
-async function addStubs(fromCommand: boolean, folder?: vscode.WorkspaceFolder): Promise<void> {
+/** Writes core + library stubs into the workspace folder and sets up Pylance for stub-only modules. */
+async function addStubs(folder?: vscode.WorkspaceFolder): Promise<void> {
   const doc = vscode.window.activeTextEditor?.document;
   folder ??= (doc && vscode.workspace.getWorkspaceFolder(doc.uri)) ?? vscode.workspace.workspaceFolders?.[0];
   if (!folder) {
     void vscode.window.showWarningMessage("py-ard: open a folder first; the stubs go into its root.");
     return;
   }
-  const target = path.join(folder.uri.fsPath, STUBS_FILE);
-  if (fs.existsSync(target) && fromCommand) {
-    const ok = await vscode.window.showWarningMessage(`py-ard: ${STUBS_FILE} already exists in ${folder.name}. Replace it?`, { modal: true }, "Replace");
-    if (ok !== "Replace") return;
-  }
-  fs.copyFileSync(context.asAbsolutePath(path.join("stubs", STUBS_FILE)), target);
+  const dir = folder.uri.fsPath;
+  writeCoreStubs(context.asAbsolutePath("stubs"), dir);
+  const libs = await refreshLibraryStubs(folder);
 
+  // Library stubs have no Python source behind them; that is expected, not a problem.
   const python = vscode.workspace.getConfiguration("python.analysis", folder.uri);
   const overrides = { ...(python.get<Record<string, string>>("diagnosticSeverityOverrides") ?? {}) };
-  if (overrides.reportMissingImports === undefined) {
-    const choice = await vscode.window.showInformationMessage(
-      `py-ard: added ${STUBS_FILE}. Arduino libraries (LiquidCrystal, Servo, …) are C++ only, so Pylance reports their imports as unresolved. Silence that warning in this workspace?`,
-      "Silence",
-      "Keep",
+  if (overrides.reportMissingModuleSource === undefined) {
+    overrides.reportMissingModuleSource = "none";
+    await python.update("diagnosticSeverityOverrides", overrides, vscode.ConfigurationTarget.WorkspaceFolder);
+  }
+  void vscode.window.showInformationMessage(
+    `py-ard: Pylance stubs added to ${folder.name}: Arduino core${libs ? ` + ${libs.written.length} library headers` : ""} (typings/).`,
+  );
+}
+
+/** Regenerates typings/<Lib>.pyi from the installed libraries' headers. Returns undefined without arduino-cli. */
+async function refreshLibraryStubs(folder: vscode.WorkspaceFolder): Promise<LibraryStubResult | undefined> {
+  const cli = findArduinoCli(config().get<string>("arduinoCliPath", "arduino-cli"));
+  if (!cli) return undefined;
+  try {
+    return await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "py-ard: generating library stubs" }, () =>
+      writeLibraryStubs(cli, config().get<string>("fqbn"), folder.uri.fsPath),
     );
-    if (choice === "Silence") {
-      overrides.reportMissingImports = "none";
-      await python.update("diagnosticSeverityOverrides", overrides, vscode.ConfigurationTarget.WorkspaceFolder);
-    }
-  } else {
-    void vscode.window.showInformationMessage(`py-ard: added ${STUBS_FILE} to ${folder.name}.`);
+  } catch (e) {
+    output.appendLine(`library stubs: ${(e as Error).message}`);
+    return undefined;
+  }
+}
+
+/** After a library install: refresh the library stubs of every folder that uses py-ard stubs. */
+async function refreshAllLibraryStubs(): Promise<void> {
+  for (const folder of vscode.workspace.workspaceFolders ?? []) {
+    if (hasCoreStubs(folder.uri.fsPath)) await refreshLibraryStubs(folder);
   }
 }
 

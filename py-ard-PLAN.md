@@ -315,3 +315,15 @@ Notes:
   - arrays are never `const` any more: library functions take plain pointers (`Keypad(…, byte* rowPins, …)`).
   - stubs: `byref`, `log`/`exp`/trig functions, `__DATE__`/`__TIME__`.
 - Not verified on hardware yet except Lesson 5 (all others: compiled only).
+- 2026-11-15 — **Pylance stubs for libraries, generated from C++ headers** (`packages/vscode-ext/src/headerStubs.ts`):
+  a heuristic header reader (classes/structs with public methods, overloaded constructors, defaults, unnamed
+  parameters, fields, nested enums and `typedef struct`, top-level functions/enums/constants, `#define` constants and
+  function-like macros, `extern Type obj;`) writes `typings/<Header>.pyi` for every installed library incl. platform
+  libraries (Wire, SPI). C++ → Python types: integers → int, float/double → float, char*/String → str, pointers → Any
+  (works with `byref`), known classes by name (`MFRC522::Uid` → `MFRC522.Uid`). `import Wire` + `Wire.begin()`: the
+  global object's methods are also module functions. Core API moved to `typings/Arduino.pyi` (stubs import
+  Print/Stream from it); `__builtins__.pyi` is just `from Arduino import *`. Workspace setting now hides only
+  `reportMissingModuleSource` (a misspelt or uninstalled library import is reported again).
+  Verified with pyright: 0 errors over all 33 examples; `lcd.setCursor`, inherited `lcd.print`, `reader.uid.uidByte`,
+  `Wire.read()` resolve, `lcd.setCursr` is an error. Generated stubs for the kit + built-in libraries are committed
+  in the repo root and examples-py.
