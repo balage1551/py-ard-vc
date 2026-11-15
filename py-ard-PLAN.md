@@ -1,0 +1,226 @@
+# py-ard — Python-subset → Arduino C++ transpiler + VS Code extension
+
+Target location: `C:\balage\git\py2ard` (Windows). Environment validated 2026-11-15 — see "Environment (validated)" at the end.
+Owner background: strong in JS/TS, Java, Kotlin, ANTLR. Not a Python developer.
+
+## Goal
+
+Write Arduino sketches in a small Python subset, transpile them to `.ino`, and
+compile/upload with arduino-cli — all from VS Code. External Arduino libraries
+(LiquidCrystal, Servo, Wire, DHT, Adafruit_*, …) must work without per-library code.
+
+## Tech decisions
+
+- **Language:** TypeScript everywhere (VS Code extensions are TS-native).
+- **Parser:** ANTLR4 with a **custom subset grammar** (not the full grammars-v4 Python3).
+  Unsupported syntax fails at parse time with clean errors.
+  - Runtime: `antlr4ng` (TS-native runtime).
+  - Generator: `antlr-ng` (TS port of the tool, no Java needed). **Decided: pure TS, no Java jar.**
+    Command: `antlr-ng -Dlanguage=TypeScript -v -o src/generated Grammar.g4` (`-v` also generates the visitor).
+  - INDENT/DEDENT: custom lexer base class; logic can be adapted from grammars-v4 `python/python3/TypeScript/PythonLexerBase.ts`.
+- **Monorepo** (npm workspaces):
+  ```
+  packages/
+    transpiler/   # pure TS, no vscode imports: grammar, AST, type inference, emitter, CLI
+    vscode-ext/   # commands, diagnostics, arduino-cli integration
+  examples-c/     # original Elegoo kit lessons (C++ reference, untouched)
+  examples-py/    # Python ports, same tree as examples-c (see below)
+  libs/           # library zips from the kit
+  ```
+- **examples-py layout** mirrors `examples-c` 1:1, so lessons can be ported one by one and diffed side by side:
+  ```
+  examples-c/Lesson 5 Digital Inputs/Digital_Inputs/Digital_Inputs.ino    # original
+  examples-py/Lesson 5 Digital Inputs/Digital_Inputs/Digital_Inputs.py    # hand-written port
+  examples-py/Lesson 5 Digital Inputs/Digital_Inputs/Digital_Inputs.ino   # transpiler output (committed)
+  ```
+  The sketch folder already matches the file stem, so the generated `.ino` goes **next to the `.py`** and the folder
+  is directly a valid arduino-cli sketch (arduino-cli ignores `.py` files). Don't use names like `X.expected.ino`
+  in a sketch folder — every `*.ino` there gets compiled.
+- **Tests:** vitest on the transpiler; golden-file tests: for every `examples-py/**/X/X.py`, transpile and compare with
+  the committed `X/X.ino` (snapshot style; `--update` rewrites them, review in git diff);
+  integration test that runs `arduino-cli compile --fqbn arduino:avr:uno` on every `examples-py` sketch folder.
+  The `examples-c` original is the behavioural reference (compare on hardware), not a textual one.
+- Extra hand-written examples that aren't kit lessons (e.g. `lcd_counter`) go under `examples-py/Extra/<Name>/<Name>.py`.
+
+## Transpiler design
+
+Pipeline: parse (ANTLR) → build own AST → semantic check + type inference → emit C++.
+
+### Library pass-through (the key trick)
+- `from LiquidCrystal import LiquidCrystal` / `import Servo` → `#include <LiquidCrystal.h>` / `#include <Servo.h>`
+- Override map for libs whose header ≠ module name (configurable in settings).
+- `lcd = LiquidCrystal(12, 11, 5, 4, 3, 2)` at module level → `LiquidCrystal lcd(12, 11, 5, 4, 3, 2);`
+  (a call to an imported class name = object construction).
+- Unknown identifiers, method calls and constants (`HIGH`, `OUTPUT`, `A0`, `Serial`, `millis`, `lcd.print`)
+  are emitted verbatim; the C++ compiler validates them.
+
+### Types
+1. Inference from literals: `5`→`int`, `1.5`→`float`, `"x"`→`String`, `True`→`bool`.
+2. Annotations for everything else / Arduino types: `x: byte = 0`, `t: "unsigned long" = 0`,
+   `def read(pin: int) -> float:`. Function parameters **require** annotations.
+   Return type: annotation, else inferred from `return` expressions, else `void`.
+3. Fallback: `auto` (C++11, supported by avr-gcc) — e.g. `t = millis()`, library return values.
+- Module-level names never reassigned and initialised by a literal → `const` (e.g. `LED = 13` → `const int LED = 13;`).
+- Possibly a `volatile` marker for ISR-shared globals (e.g. annotation `volatile[int]`).
+
+### Supported subset
+| Supported | Needs translation work | Rejected with clear error |
+|---|---|---|
+| `if/elif/else`, `while`, `break`, `continue`, `pass` | `for i in range(a, b, step)` → C `for` | classes (maybe simple ones later) |
+| `def`, `return`, `global` | fixed-size lists → C arrays; `for x in arr` | dicts, sets, `append`/growth |
+| arithmetic, comparisons, `and/or/not` | `//`, `%`, `**`→`pow`, `/` float semantics | exceptions, `with`, generators |
+| `True/False/None` | f-strings → `String` concatenation | comprehensions, lambdas, closures |
+| augmented assignment `+=` etc. | `print(...)` → `Serial.print/println` | `*args`, slicing, multiple return |
+
+Gotchas to handle/document: int division, negative `%`/`//` semantics differ, 16-bit `int` on AVR overflow,
+chained comparisons (`a < b < c`), string literal escaping.
+
+### Source mapping
+Emit `#line N "path/to/file.py"` before each statement so gcc errors report Python lines.
+**Use forward slashes in the path** (backslashes are escape sequences in a C string literal) — critical on Windows.
+**Verified:** arduino-cli keeps user `#line` directives; gcc reports `C:/…/file.py:9:3: error: …` (paths with spaces OK).
+The column is the C++ column, not the Python one — map the line only, or emit code so columns line up.
+
+**Verified: the emitter must write its own function prototypes.** Arduino's auto-prototype generation breaks
+as soon as `#line` directives (or trailing-return `auto` functions) are present (`'blink' was not declared in this scope`).
+Emit `#include <Arduino.h>` plus a prototype for every `def` before the first `#line`; with that everything compiles
+(including `auto` locals and `auto f() -> int`).
+
+Compiler-output regex must cope with Windows drive letters: `^(.+?):(\d+):(\d+): (error|warning|note): (.*)$`
+(without `#line` the reported path is the backslashed `.ino` path).
+
+## VS Code extension features (in priority order)
+1. **Transpile** command + optional on-save. Output rule (sketch folder must match file name):
+   if the `.py` already sits in a folder named like its stem (`X/X.py`, the `examples-py` layout) → `X/X.ino` beside it;
+   otherwise `foo.py` → `foo/foo.ino`.
+2. **Diagnostics**: ANTLR syntax errors + semantic errors → `vscode.Diagnostic` squiggles in the `.py` file.
+3. **arduino-cli integration**:
+   - `arduino-cli compile --fqbn <fqbn> <dir>`; parse gcc output (`file.py:line:col: error:`) → diagnostics.
+   - `arduino-cli upload -p <port> --fqbn <fqbn> <dir>`.
+   - Board/port picker in status bar from `arduino-cli board list --format json`.
+   - `arduino-cli lib install <Lib>` offered for missing imports.
+   - Serial monitor via `arduino-cli monitor -p <port>` in an integrated terminal.
+   - Settings: `arduinoCliPath`, `fqbn`, `port`, `headerOverrides`, `transpileOnSave`.
+4. **`arduino.pyi` stub** for the Arduino core API, so Pylance gives autocomplete and doesn't flag
+   `digitalWrite`, `HIGH`, `Serial` as undefined. For third-party libs: document silencing undefined-name warnings.
+5. Later: test loading the `.vsix` into Arduino IDE 2.x (Theia-based; `%USERPROFILE%\.arduinoIDE\plugins`).
+
+## Milestones / effort
+| Step | Estimate |
+|---|---|
+| Monorepo scaffold, subset grammar + INDENT/DEDENT lexer | 1–2 days |
+| AST, type inference, C++ emitter, golden tests | 1–1.5 weeks |
+| CLI (`py-ard foo.py`) | ½ day |
+| Extension: command + diagnostics | 2–3 days |
+| arduino-cli compile/upload/board picker + `#line` mapping | 2–4 days |
+| `arduino.pyi` stubs | 1 day |
+
+First vertical slice to aim for: `examples-py/Lesson 5 Digital Inputs/Digital_Inputs/Digital_Inputs.py` (already written)
+→ `.ino` that compiles and behaves like the original on the UNO; then `examples-py/Extra/lcd_counter/lcd_counter.py`
+(library pass-through) and `Lesson 22 LCD Display`.
+
+## Reference example
+```python
+from LiquidCrystal import LiquidCrystal
+
+lcd = LiquidCrystal(12, 11, 5, 4, 3, 2)
+counter = 0
+
+def setup():
+    lcd.begin(16, 2)
+    pinMode(13, OUTPUT)
+
+def loop():
+    global counter
+    lcd.setCursor(0, 1)
+    lcd.print(counter)
+    if counter % 2 == 0:
+        digitalWrite(13, HIGH)
+    else:
+        digitalWrite(13, LOW)
+    counter += 1
+    delay(1000)
+```
+→
+```cpp
+#include <LiquidCrystal.h>
+
+LiquidCrystal lcd(12, 11, 5, 4, 3, 2);
+int counter = 0;
+
+void setup() {
+  lcd.begin(16, 2);
+  pinMode(13, OUTPUT);
+}
+
+void loop() {
+  lcd.setCursor(0, 1);
+  lcd.print(counter);
+  if (counter % 2 == 0) {
+    digitalWrite(13, HIGH);
+  } else {
+    digitalWrite(13, LOW);
+  }
+  counter += 1;
+  delay(1000);
+}
+```
+
+## Windows-specific notes
+- `#line` paths: forward slashes (see above).
+- Lexer must accept CRLF line endings (`\r?\n`) and mixed tabs/spaces consistently.
+- Spawning tools: use `child_process.spawn` with an args array (no shell string); `arduino-cli.exe`
+  may need its full path in settings. `npx`/npm scripts are `.cmd` files on Windows (need `shell: true` if spawned).
+- Ports are `COM3`, `COM4`, … — always take them from `board list` instead of hard-coding.
+- Clone boards (CH340/CP210x) may need a USB driver before a port appears.
+- An open serial monitor (Arduino IDE or extension) locks the COM port and makes upload fail — close it before uploading.
+- Install arduino-cli via `winget install ArduinoSA.CLI` (or the zip from arduino.cc), then
+  `arduino-cli core install arduino:avr`.
+- Using `antlr-ng` avoids needing Java on the build machine.
+
+## Environment (validated 2026-11-15, Windows 11, PowerShell 5.1)
+| Tool | Version | Location / note |
+|---|---|---|
+| Node.js | 24.22.1 (upgraded from 20.9.0) | `C:\dev\nodejs` (MSI). vitest 5 needs Node ≥22.12, @vscode/vsce 4 needs ≥22 |
+| npm | 11.19.1 | blocks install scripts by default → allow `esbuild` (`allowScripts` in root package.json, or `npm install-scripts approve esbuild`) |
+| git | 2.56 | `C:\dev\git` |
+| VS Code | 1.143 | extensions: `mike-lischke.vscode-antlr4`, `ms-python.vscode-pylance` |
+| arduino-cli | 1.6.0 | `C:\Program Files\Arduino CLI\arduino-cli.exe` (winget `ArduinoSA.CLI`); config `%LOCALAPPDATA%\Arduino15\arduino-cli.yaml` |
+| arduino:avr core | 1.8.8 | reference `lcd_counter` .ino compiles for `arduino:avr:uno` (2098 B flash) |
+| Libraries | LiquidCrystal 1.0.7, Servo 1.3.0 | for examples / integration tests |
+| antlr-ng / antlr4ng | 1.0.10 / 3.0.16 | generate + parse verified, CRLF input OK |
+| Java 17 | present | **not used** (pure TS) |
+| Python | not installed (Store stub only) | not needed; Pylance works without an interpreter for `.pyi` stubs |
+
+Notes:
+- `winget`: the msstore source fails with a certificate error on this machine → always pass `--source winget`.
+- Current npm majors: typescript **7.x** (native Go compiler — `tsc` CLI fine, but the JS compiler API changed;
+  pin `typescript@5` if a tool needs the old API), vitest 5, esbuild 0.28, @vscode/vsce 4.
+- After installing tools, open a fresh terminal / restart VS Code so PATH picks up arduino-cli.
+
+### Hardware & Arduino IDE (validated 2026-11-15)
+- Board: genuine **Arduino UNO** on **COM3** (VID 0x2341 / PID 0x0043), `arduino:avr:uno` — no extra driver.
+  `board list` also shows **COM1** (built-in serial, no `matching_boards`) → the port picker should list ports
+  with `matching_boards` first, or only USB ports.
+- CLI upload verified: `arduino-cli compile --fqbn arduino:avr:uno --build-path <tmp> <sketch>` then
+  `arduino-cli upload -p COM3 --fqbn arduino:avr:uno --input-dir <tmp>` (Lesson 5 sketch, exit 0).
+  Using `--build-path` keeps build output out of the sketch folder.
+- Arduino IDE 2 is installed at `C:\Program Files\Arduino IDE`; it bundles the **same arduino-cli 1.6.0** and shares
+  `%LOCALAPPDATA%\Arduino15` (cores + built-in libs: LiquidCrystal, Servo, Stepper, SD, …).
+- **Sketchbook mismatch:** the IDE's sketchbook (`directories.user`, in `%USERPROFILE%\.arduinoIDE\arduino-cli.yaml`) is
+  `C:\balage\git\py2ard\examples-c`, while the standalone CLI uses `%USERPROFILE%\Documents\Arduino`.
+  Libraries installed in one are invisible to the other → align both (or have the extension pass `--config-file`).
+- Test corpus: `examples-c/` holds the Elegoo kit lessons 4–33 (`.ino` + library zips); `libs/` holds the library zips
+  (DHT, DS3231, HC-SR04, IRremote, Keypad, LedControl, MPU6050, QMI8658C, rfid, pitches, …).
+  Ported lessons go to `examples-py/` with the identical folder tree (see "examples-py layout" above).
+  Zips install with `arduino-cli lib install --zip-path <zip>` (requires `library.enable_unsafe_install: true`
+  in the CLI config).
+
+## Status
+- 2026-11-15 — **Scaffold done:** npm workspaces; `packages/transpiler` (split lexer/parser grammar in `grammar/`,
+  `PySubsetLexerBase` for INDENT/DEDENT, `parse()` → tree + diagnostics, `sketchPathFor()`, CLI that only parses so far);
+  `packages/vscode-ext` (command `pyArd.transpile` + syntax diagnostics on save, settings from this plan, esbuild bundle,
+  `.vsix` packaging works). 36 vitest tests (layout, CRLF, tabs, subset accept/reject, all `examples-py` parse).
+  Toolchain: TypeScript 7.0 builds cleanly, antlr-ng generates without warnings.
+- Next: AST builder + semantic checks + C++ emitter (first target: Lesson 5 Digital Inputs), golden tests,
+  friendlier syntax messages (ANTLR's `mismatched input '\n' expecting {'->', ':'}`; one missing `:` currently yields 3 errors).

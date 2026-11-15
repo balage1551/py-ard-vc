@@ -1,0 +1,77 @@
+{
+  "name": "py-ard-vscode",
+  "displayName": "py-ard: Python for Arduino",
+  "description": "Write Arduino sketches in a Python subset; transpile to .ino and compile/upload with arduino-cli.",
+  "version": "0.0.1",
+  "publisher": "py-ard",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.109.0"
+  },
+  "categories": ["Programming Languages", "Other"],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:python"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "pyArd.transpile",
+        "title": "Transpile to Arduino Sketch",
+        "category": "py-ard"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "pyArd.transpile", "when": "editorLangId == python" }
+      ]
+    },
+    "configuration": {
+      "title": "py-ard",
+      "properties": {
+        "pyArd.arduinoCliPath": {
+          "type": "string",
+          "default": "arduino-cli",
+          "description": "Path to arduino-cli.exe; leave as arduino-cli if it is on PATH."
+        },
+        "pyArd.fqbn": {
+          "type": "string",
+          "default": "arduino:avr:uno",
+          "description": "Fully qualified board name."
+        },
+        "pyArd.port": {
+          "type": "string",
+          "default": "",
+          "description": "Upload port (e.g. COM3). Empty = pick from 'arduino-cli board list'."
+        },
+        "pyArd.headerOverrides": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": { "type": "string" },
+          "description": "Python module name -> C++ header, for libraries whose header differs from the module name."
+        },
+        "pyArd.transpileOnSave": {
+          "type": "boolean",
+          "default": false,
+          "description": "Transpile automatically when a .py file is saved."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --target=node22 --format=cjs --external:vscode --sourcemap --outfile=dist/extension.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --skip-license"
+  },
+  "dependencies": {
+    "@py-ard/transpiler": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/vscode": "~1.109.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

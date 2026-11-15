@@ -1,0 +1,5 @@
+{
+  "files.eol": "\n",
+  "search.exclude": { "**/src/generated": true, "**/dist": true },
+  "antlr4.generation": { "mode": "none" }
+}

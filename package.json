@@ -1,0 +1,24 @@
+{
+  "name": "py-ard",
+  "private": true,
+  "description": "Python-subset to Arduino C++ transpiler + VS Code extension",
+  "type": "module",
+  "workspaces": [
+    "packages/transpiler",
+    "packages/vscode-ext"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "gen": "npm run gen -w @py-ard/transpiler",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test -w @py-ard/transpiler",
+    "package": "npm run package -w py-ard-vscode"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@vscode/vsce-sign@2.1.1": true
+  }
+}
