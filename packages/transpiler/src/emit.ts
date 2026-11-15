@@ -16,6 +16,11 @@ export interface EmitOptions {
   headerOverrides?: Record<string, string>;
   /** Emit `#line` directives (default true). */
   lineDirectives?: boolean;
+  /**
+   * Baud rate for the `Serial.begin()` inserted at the start of setup() when the sketch uses print()
+   * but never calls Serial.begin (default 9600). 0 disables the insertion.
+   */
+  serialBaud?: number;
 }
 
 // C operator precedence (higher binds tighter).
@@ -78,6 +83,30 @@ const RESERVED_DECL_NAMES = new Set([...CPP_KEYWORDS].filter((k) => k !== "setup
 
 const ARITH_BUILTINS = new Set(["abs", "min", "max", "constrain"]);
 
+/** Return types of Serial (Serial1, …) methods. */
+const SERIAL_RETURN_TYPES: Record<string, CType> = {
+  available: INT,
+  read: INT,
+  peek: INT,
+  availableForWrite: INT,
+  parseInt: LONG,
+  parseFloat: FLOAT,
+  readString: STRING,
+  readStringUntil: STRING,
+  find: BOOL,
+  findUntil: BOOL,
+};
+
+/** Arduino macros that assign to their first argument. */
+const MUTATING_MACROS = new Set(["bitSet", "bitClear", "bitWrite"]);
+
+/** Arduino core constants: integer-valued, usable as `const` initialisers (`sensorPin = A0`). */
+const ARDUINO_CONSTANTS = new Set([
+  "HIGH", "LOW", "INPUT", "OUTPUT", "INPUT_PULLUP", "LED_BUILTIN",
+  "A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7",
+  "LSBFIRST", "MSBFIRST", "CHANGE", "FALLING", "RISING",
+]);
+
 /** Emits C++ for a module. Returns undefined when errors were reported. */
 export function emitModule(mod: Module, options: EmitOptions, diagnostics: Diagnostic[]): string | undefined {
   return new Emitter(options, diagnostics).run(mod);
@@ -93,6 +122,7 @@ class Emitter {
   private indent = 0;
   private fn: FnState | undefined;
   private diags: Diagnostic[];
+  private needsSerialBegin = false;
 
   constructor(private readonly options: EmitOptions, private readonly realDiags: Diagnostic[]) {
     this.diags = realDiags;
@@ -131,6 +161,7 @@ class Emitter {
     }
 
     this.collectMutations(defs, new Set(globalStmts.map((g) => this.targetName(g))));
+    this.needsSerialBegin = (this.options.serialBaud ?? 9600) > 0 && usesPrintWithoutBegin(defs);
     for (const d of defs) this.collectSignature(d);
     for (const g of globalStmts) this.collectGlobal(g);
 
@@ -193,6 +224,12 @@ class Emitter {
         let base = target;
         while (base && (base.kind === "Subscript" || base.kind === "Attribute")) base = base.value;
         if (base?.kind === "Name" && target !== base && !assignedLocal.has(base.id)) this.mutated.add(base.id);
+        // bitSet(x, n) & co. are C macros that assign to their first argument
+        if (s.kind === "ExprStmt" && s.expr.kind === "Call" && s.expr.func.kind === "Name" && MUTATING_MACROS.has(s.expr.func.id)) {
+          let arg = s.expr.args[0];
+          while (arg && (arg.kind === "Subscript" || arg.kind === "Attribute")) arg = arg.value;
+          if (arg?.kind === "Name") this.mutated.add(arg.id);
+        }
       });
       for (const n of declaredGlobal) {
         if (!globalNames.has(n)) {
@@ -357,6 +394,9 @@ class Emitter {
     this.indent++;
     this.withFunction(f, () => {
       this.emitHoisted();
+      if (f.name === "setup" && this.needsSerialBegin) {
+        this.line(`Serial.begin(${this.options.serialBaud ?? 9600}); // added by py-ard: print() needs it`);
+      }
       this.emitBody(f.def.body);
     });
     this.indent--;
@@ -391,6 +431,7 @@ class Emitter {
         }
       }
     });
+    const occurrences = collectOccurrences(body);
     const reported = new Set<string>();
     for (const [name, info] of seen) {
       const first = info.first;
@@ -405,7 +446,8 @@ class Emitter {
       const local: LocalVar = { type: AUTO, declared: false, forOnly: info.forOnly };
       if (info.forOnly) {
         // declared in the for header
-      } else if (info.depth === 0 && (first.kind === "Assign" || first.kind === "AnnAssign")) {
+      } else if ((first.kind === "Assign" || first.kind === "AnnAssign") && (info.depth === 0 || occurrences.onlyInBlockOf(name, first))) {
+        // declared where first assigned: at function level, or in a block that contains every use
         local.inlineAt = first;
       } else {
         // first assigned inside a block: hoist the declaration to the top of the function
@@ -669,6 +711,23 @@ class Emitter {
       return;
     }
 
+    if (iter.kind === "List") {
+      // for x in [1, 2, 3]: → a temporary const array (no std::initializer_list on AVR)
+      if (!local?.forOnly) {
+        this.error(s.targetLoc, `the loop variable '${s.target}' of a for loop over a list cannot be used outside the loop`);
+        return;
+      }
+      const t = this.declType(undefined, iter, iter.loc);
+      const tmp = `${s.target}_items_${line}`;
+      this.line(`const ${declare(t, tmp)} = ${this.arrayInit(iter)};`, line);
+      local.type = elementOf(t);
+      local.declared = true;
+      this.line(`for (${local.type.base} ${s.target} : ${tmp}) {`, line);
+      this.block(s.body);
+      this.line("}");
+      return;
+    }
+
     const it = this.expr(iter);
     if (it.t.array) {
       if (!local?.forOnly) {
@@ -682,7 +741,7 @@ class Emitter {
       this.line("}");
       return;
     }
-    this.error(iter.loc, "for loops support range(...) and arrays");
+    this.error(iter.loc, "for loops support range(...), arrays and list literals");
   }
 
   /** print(a, b, sep=" ", end="\n") → Serial.print(a); Serial.print(" "); Serial.println(b); */
@@ -808,6 +867,7 @@ class Emitter {
     if (param) return { c: id, p: PREC.primary, t: param.type };
     const g = this.globals.get(id);
     if (g) return { c: id, p: PREC.primary, t: g.type };
+    if (ARDUINO_CONSTANTS.has(id)) return { c: id, p: PREC.primary, t: INT };
     return { c: id, p: PREC.primary, t: AUTO }; // Arduino API, library constant, …: the C++ compiler checks it
   }
 
@@ -900,7 +960,11 @@ class Emitter {
     if (e.func.kind !== "Name") {
       if (e.keywords.length) this.error(e.keywords[0].loc, "keyword arguments are only supported for print()");
       const f = this.expr(e.func);
-      return verbatim(this.wrap(f, PREC.primary), AUTO);
+      let t = AUTO;
+      if (e.func.kind === "Attribute" && e.func.value.kind === "Name" && /^Serial\d?$/.test(e.func.value.id)) {
+        t = SERIAL_RETURN_TYPES[e.func.attr] ?? AUTO;
+      }
+      return verbatim(this.wrap(f, PREC.primary), t);
     }
     const id = e.func.id;
     if (e.keywords.length && !(id === "print" && !this.isUserName(id))) {
@@ -955,6 +1019,25 @@ class Emitter {
       case "str": {
         const x = one();
         return { c: `String(${x?.c ?? ""})`, p: PREC.primary, t: STRING };
+      }
+      case "ord": {
+        // ord("0") → '0' (Python has no char literals); ord(s) → s.charAt(0)
+        if (e.args.length === 1 && e.args[0].kind === "Str") {
+          const s = e.args[0].value;
+          if (s.length !== 1 || s.charCodeAt(0) > 127) {
+            this.error(e.loc, "ord() needs a single ASCII character, e.g. ord(\"0\")");
+            return { c: "0", p: PREC.primary, t: INT };
+          }
+          return { c: charLiteral(s), p: PREC.primary, t: INT };
+        }
+        const x = one();
+        if (x && isString(x.t)) return { c: `${this.wrap(x, PREC.primary)}.charAt(0)`, p: PREC.primary, t: INT };
+        if (x) this.error(e.loc, "ord() takes a one-character string");
+        return { c: "0", p: PREC.primary, t: INT };
+      }
+      case "chr": {
+        const x = one();
+        return { c: `(char)${x ? this.wrap(x, PREC.unary) : "0"}`, p: PREC.unary, t: { base: "char" } };
       }
       case "round":
         return verbatim(id, LONG);
@@ -1052,6 +1135,90 @@ function walkStmts(stmts: Stmt[], visit: (s: Stmt, depth: number) => void, depth
   }
 }
 
+/**
+ * Where names occur in a function body, as chains of enclosing blocks (outermost first).
+ * `onlyInBlockOf(name, stmt)`: every occurrence of `name` lies inside the block that directly
+ * contains `stmt` — then a C++ declaration at `stmt` is visible wherever the name is used.
+ */
+function collectOccurrences(body: Stmt[]) {
+  const chainOf = new Map<Stmt, Stmt[][]>();
+  const uses = new Map<string, Stmt[][][]>();
+  const use = (name: string, chain: Stmt[][]) => {
+    const list = uses.get(name) ?? [];
+    list.push(chain);
+    uses.set(name, list);
+  };
+  const exprs = (s: Stmt): (Expr | undefined)[] => {
+    switch (s.kind) {
+      case "Assign":
+      case "AugAssign":
+        return [s.target, s.value];
+      case "AnnAssign":
+        return [s.value];
+      case "ExprStmt":
+        return [s.expr];
+      case "Return":
+        return [s.value];
+      case "If":
+      case "While":
+        return [s.test];
+      case "For":
+        return [s.iter];
+      default:
+        return [];
+    }
+  };
+  const visit = (block: Stmt[], chain: Stmt[][]): void => {
+    const here = [...chain, block];
+    for (const s of block) {
+      chainOf.set(s, here);
+      for (const e of exprs(s)) walkExprNames(e, (n) => use(n.id, here));
+      if (s.kind === "AnnAssign") use(s.target, here);
+      if (s.kind === "For") use(s.target, [...here, s.body]);
+      if (s.kind === "If") {
+        visit(s.body, here);
+        visit(s.orelse, here);
+      } else if (s.kind === "While" || s.kind === "For") {
+        visit(s.body, here);
+      }
+    }
+  };
+  visit(body, []);
+  return {
+    onlyInBlockOf(name: string, stmt: Stmt): boolean {
+      const chain = chainOf.get(stmt);
+      const block = chain?.[chain.length - 1];
+      return !!block && (uses.get(name) ?? []).every((c) => c.includes(block));
+    },
+  };
+}
+
+/** True when some function calls print() but no function calls Serial.begin(...). */
+function usesPrintWithoutBegin(defs: (Stmt & { kind: "FunctionDef" })[]): boolean {
+  let print = false;
+  let begin = false;
+  const userPrint = defs.some((d) => d.name === "print");
+  const visitExpr = (e: Expr | undefined): void => {
+    if (!e || typeof e !== "object") return;
+    if (e.kind === "Call") {
+      if (e.func.kind === "Name" && e.func.id === "print" && !userPrint) print = true;
+      if (e.func.kind === "Attribute" && e.func.attr === "begin" && e.func.value.kind === "Name" && e.func.value.id === "Serial") begin = true;
+    }
+    for (const v of Object.values(e)) {
+      if (Array.isArray(v)) v.forEach((x) => x && typeof x === "object" && "kind" in x && visitExpr(x as Expr));
+      else if (v && typeof v === "object" && "kind" in v) visitExpr(v as Expr);
+    }
+  };
+  for (const d of defs) {
+    walkStmts(d.body, (s) => {
+      for (const v of Object.values(s)) {
+        if (v && typeof v === "object" && !Array.isArray(v) && "kind" in v) visitExpr(v as Expr);
+      }
+    });
+  }
+  return print && !begin;
+}
+
 /** Visits every Name read in an expression, in evaluation order. */
 function walkExprNames(e: Expr | undefined, visit: (n: Expr & { kind: "Name" }) => void): void {
   if (!e) return;
@@ -1113,6 +1280,8 @@ function isLiteralInit(e: Expr): boolean {
       return (e.op === "-" || e.op === "+") && (e.operand.kind === "Int" || e.operand.kind === "Float");
     case "List":
       return e.elts.every(isLiteralInit);
+    case "Name":
+      return ARDUINO_CONSTANTS.has(e.id);
     default:
       return false;
   }
@@ -1142,6 +1311,14 @@ function floatLiteral(raw: string): string {
   s = s.replace(/\.(?=[eE]|$)/, ".0");
   if (!s.includes(".") && !/[eE]/.test(s)) s += ".0";
   return s;
+}
+
+/** C++ character literal for a single ASCII character. */
+function charLiteral(ch: string): string {
+  const escapes: Record<string, string> = { "'": "\\'", "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\0": "\\0" };
+  if (escapes[ch]) return `'${escapes[ch]}'`;
+  const code = ch.charCodeAt(0);
+  return code >= 0x20 && code < 0x7f ? `'${ch}'` : `'\\x${code.toString(16).padStart(2, "0")}'`;
 }
 
 /** String literal argument of Serial.print: F("...") keeps it in flash instead of RAM. */

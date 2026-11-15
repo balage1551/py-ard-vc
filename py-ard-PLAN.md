@@ -274,3 +274,19 @@ Notes:
   the right `.ard.py` line; compile → upload of Lesson 5 to the UNO on COM3 succeeded.
 - Next: friendlier syntax messages; carry `#` comments into the C++; f-string format specs; port more Elegoo lessons
   (each one shakes out missing subset features); library stubs for Pylance (LiquidCrystal, Servo…); test in Arduino IDE 2.x.
+- 2026-11-15 — **Lesson batch 1 ported** (all 14 lessons without external libraries: 4, 6, 8, 13, 17, 18, 20, 24–30;
+  15 of 30 incl. Lesson 5). All compile with `--warnings all`; flash sizes within a few % of the C++ originals
+  (larger where an f-string replaces sprintf, smaller where repetition became a loop/function).
+  Gaps found and closed while porting: `ord("0")` → `'0'` / `chr()`; `bitSet/bitClear/bitWrite` count as mutation;
+  Arduino constants (`A0`, `HIGH`, …) are `const` initialisers; `Serial.read()` & co. have known return types;
+  `for x in [1, 2, 3]` via a temporary const array; locals used only inside one block are declared there (`auto` allowed)
+  instead of being hoisted.
+- **Readable syntax errors**: only the first error is reported (like Python) and rewritten (`src/parser/syntaxMessages.ts`):
+  missing `:`, expected/unexpected indentation, unclosed `(`, `else` without `if`, unterminated string, and
+  "not supported by py-ard; use …" for class, try, lambda, dict, tuple, comprehension, slicing, `is`.
+- **Auto `Serial.begin()`**: a sketch that uses `print()` but never calls `Serial.begin` gets
+  `Serial.begin(<pyArd.monitorBaudRate>)` at the top of `setup()` (CLI/library default 9600, option `serialBaud`).
+- **Errors while typing**: the extension checks `.ard.py` files 300 ms after the last keystroke and on open.
+- Next: lessons that need libraries (9 Servo, 10 SR04, 11 Keypad, 12 DHT, 14 IR, 15 LedControl, 16 MPU6050/QMI8658,
+  19 DS1307, 21 RFID, 22/23 LCD, 31–33 Stepper) — needs library installation from `libs/*.zip` and probably
+  Pylance stubs per library; carry `#` comments into the C++; f-string format specs.

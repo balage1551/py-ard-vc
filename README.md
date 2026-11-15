@@ -48,6 +48,8 @@ In a `*.ard.py` file:
 - Editor title buttons: **✓ Compile**, **→ Upload**, **plug: Serial Monitor** (also in the command palette under "py-ard:").
 - Status bar: board (`arduino:avr:uno`) and port (`COM3`); click to change. Port selection lists what
   `arduino-cli board list` finds, recognised boards first; settings are stored in the workspace.
+- Errors are checked while you type (syntax and py-ard rules); compiler errors after Compile.
+- `print()` works without `Serial.begin()`: py-ard adds it to `setup()` with `pyArd.monitorBaudRate` if the sketch has none.
 - Compile transpiles, writes `X/X.ino`, runs `arduino-cli compile`; compiler errors appear on the `.ard.py` line
   they come from (via `#line`). A missing library (`Foo.h: No such file`) gets an "Install Foo" button.
 - Upload compiles first, closes a serial monitor opened by the extension (it would lock the port) and reopens it afterwards.

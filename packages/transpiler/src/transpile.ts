@@ -17,6 +17,8 @@ export interface TranspileOptions {
   headerOverrides?: Record<string, string>;
   /** Emit `#line` directives (default true). */
   lineDirectives?: boolean;
+  /** Baud rate of the Serial.begin() added when print() is used without one (default 9600, 0 = never add). */
+  serialBaud?: number;
 }
 
 export interface TranspileResult {
@@ -41,6 +43,7 @@ export function transpile(source: string, options: TranspileOptions = {}): Trans
       lineFile: options.lineFile ?? name,
       headerOverrides: options.headerOverrides,
       lineDirectives: options.lineDirectives,
+      serialBaud: options.serialBaud,
     },
     diagnostics,
   );

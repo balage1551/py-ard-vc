@@ -119,6 +119,37 @@ describe("statements", () => {
     ]);
   });
 
+  it("declares a local inside the block when every use is inside that block", () => {
+    expect(loopBody("if Serial.available():\n    ch = Serial.read()\n    x = lcd.read()\n    if ch == ord('x'):\n        print(ch, x)")).toEqual([
+      "if (Serial.available()) {",
+      "int ch = Serial.read();",
+      "auto x = lcd.read();",
+      "if (ch == 'x') {",
+      'Serial.print(ch); Serial.print(F(" ")); Serial.println(x);',
+      "}",
+      "}",
+    ]);
+  });
+
+  it("loops over a list literal through a temporary const array", () => {
+    expect(loopBody("for s in [255, 128, 0]:\n    analogWrite(5, s)")).toEqual([
+      "const int s_items_6[] = {255, 128, 0};",
+      "for (int s : s_items_6) {",
+      "analogWrite(5, s);",
+      "}",
+    ]);
+  });
+
+  it("treats bitSet() as a mutation and Arduino constants as const initialisers", () => {
+    const code = cpp(`leds: byte = 0\npin = A0\n${MAIN}def f():\n    bitSet(leds, 2)\n`);
+    expect(code).toContain("byte leds = 0;");
+    expect(code).toContain("const int pin = A0;");
+  });
+
+  it("translates ord() and chr()", () => {
+    expect(loopBody("c = ord('a')\nq = ord(\"'\")\nprint(chr(c + 1))")).toEqual(["int c = 'a';", "int q = '\\'';", "Serial.println((char)(c + 1));"]);
+  });
+
   it("translates if/elif/else and while", () => {
     expect(loopBody("while True:\n    if a:\n        break\n    elif b:\n        continue\n    else:\n        pass")).toEqual([
       "while (true) {",
@@ -147,6 +178,15 @@ describe("statements", () => {
       "f(p);",
       "}",
     ]);
+  });
+
+  it("adds Serial.begin() to setup() when print() is used without it", () => {
+    const code = cpp(`def setup():\n    pinMode(13, OUTPUT)\n\ndef loop():\n    print("hi")\n`);
+    expect(code).toContain("void setup() {\n  Serial.begin(9600); // added by py-ard: print() needs it\n");
+    const custom = transpile(`def setup():\n    pass\n\ndef loop():\n    print("hi")\n`, { serialBaud: 115200, lineDirectives: false }).code!;
+    expect(custom).toContain("Serial.begin(115200);");
+    expect(cpp(`def setup():\n    Serial.begin(57600)\n\ndef loop():\n    print("hi")\n`)).not.toContain("added by py-ard");
+    expect(cpp(MAIN)).not.toContain("Serial.begin");
   });
 
   it("translates print() to Serial with F() literals", () => {
@@ -232,7 +272,7 @@ describe("errors", () => {
     ["C++ keyword name", `${MAIN}def f():\n    new = 1\n`, /'new' is a C\+\+ keyword/],
     ["f-string format spec", `${MAIN}def f():\n    s = f"{x:.2f}"\n`, /format specs/],
     ["wrong arg count", `${MAIN}def f(a: int):\n    pass\ndef g():\n    f()\n`, /f\(\) takes 1 argument\(s\), got 0/],
-    ["uninferable hoisted local", `${MAIN}def f():\n    if c:\n        v = g()\n`, /cannot infer the type of 'v'/],
+    ["uninferable hoisted local", `${MAIN}def f():\n    v = 0\n    if c:\n        w = g()\n    print(w)\n`, /cannot infer the type of 'w'/],
     ["reassigned const", `K = 1\n${MAIN}def f():\n    global K\n    K = 2\n`, /^$/],
   ];
 

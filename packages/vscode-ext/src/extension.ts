@@ -54,12 +54,34 @@ export function activate(ctx: vscode.ExtensionContext): void {
       if (monitor?.terminal === t) monitor = undefined;
     }),
     vscode.workspace.onDidOpenTextDocument((doc) => {
-      if (isPyArd(doc)) void offerStubs(doc);
+      if (!isPyArd(doc)) return;
+      check(doc);
+      void offerStubs(doc);
     }),
+    // check while typing, shortly after the last keystroke
+    vscode.workspace.onDidChangeTextDocument((e) => {
+      if (isPyArd(e.document) && e.contentChanges.length > 0) scheduleCheck(e.document);
+    }),
+    { dispose: () => pendingChecks.forEach((t) => clearTimeout(t)) },
   );
   updateStatusBar();
+  for (const doc of vscode.workspace.textDocuments) if (isPyArd(doc)) check(doc);
   const active = vscode.window.activeTextEditor?.document;
   if (active && isPyArd(active)) void offerStubs(active);
+}
+
+const pendingChecks = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleCheck(doc: vscode.TextDocument): void {
+  const key = doc.uri.toString();
+  clearTimeout(pendingChecks.get(key));
+  pendingChecks.set(
+    key,
+    setTimeout(() => {
+      pendingChecks.delete(key);
+      if (!doc.isClosed) check(doc);
+    }, 300),
+  );
 }
 
 export function deactivate(): void {}
@@ -119,6 +141,7 @@ function transpileDocument(doc: vscode.TextDocument): string | undefined {
     fileName: file,
     lineFile: lineFileFor(file),
     headerOverrides: config().get<Record<string, string>>("headerOverrides", {}),
+    serialBaud: config().get<number>("monitorBaudRate", 9600),
   });
   transpileDiagnostics.set(doc.uri, result.diagnostics.map(toVsDiagnostic));
   if (result.code === undefined) return undefined;

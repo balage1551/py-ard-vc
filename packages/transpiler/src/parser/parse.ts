@@ -2,6 +2,7 @@ import { BaseErrorListener, CharStream, CommonTokenStream, type ATNSimulator, ty
 import { PySubsetLexer } from "../generated/PySubsetLexer.js";
 import { FileContext, PySubsetParser } from "../generated/PySubsetParser.js";
 import type { Diagnostic } from "../diagnostics.js";
+import { friendlySyntaxMessage } from "./syntaxMessages.js";
 
 export interface ParseResult {
   tree: FileContext;
@@ -20,15 +21,18 @@ class CollectingErrorListener extends BaseErrorListener {
     column: number,
     msg: string,
   ): void {
-    const length =
-      offendingSymbol && offendingSymbol.type !== -1 && offendingSymbol.stop >= offendingSymbol.start
-        ? offendingSymbol.stop - offendingSymbol.start + 1
-        : 1;
-    this.diagnostics.push({ severity: "error", line, column, length, message: msg, source: "syntax" });
+    const tok = offendingSymbol;
+    const visible = tok && tok.type !== PySubsetLexer.EOF && tok.type !== PySubsetLexer.DEDENT && tok.stop >= tok.start;
+    const length = visible && tok.type !== PySubsetLexer.NEWLINE ? tok.stop - tok.start + 1 : 1;
+    const message = friendlySyntaxMessage({ antlrMessage: msg, offending: tok });
+    this.diagnostics.push({ severity: "error", line, column, length, message, source: "syntax" });
   }
 }
 
-/** Parses py-ard Python source. Never throws on bad input; problems are returned as diagnostics. */
+/**
+ * Parses py-ard Python source. Never throws on bad input; problems are returned as diagnostics.
+ * Like Python, only the first syntax error is reported: later ones are usually follow-up noise.
+ */
 export function parse(source: string): ParseResult {
   const diagnostics: Diagnostic[] = [];
   const listener = new CollectingErrorListener(diagnostics);
@@ -43,5 +47,5 @@ export function parse(source: string): ParseResult {
 
   const tree = parser.file();
   diagnostics.sort((a, b) => a.line - b.line || a.column - b.column);
-  return { tree, diagnostics };
+  return { tree, diagnostics: diagnostics.slice(0, 1) };
 }
