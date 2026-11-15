@@ -1,5 +1,6 @@
 import type { Expr, Loc, Module, Stmt, TypeAnn } from "./ast.js";
 import type { Diagnostic } from "./diagnostics.js";
+import type { SourceComment } from "./parser/PySubsetLexerBase.js";
 import { cStringLiteral } from "./strings.js";
 import {
   ARDUINO_RETURN_TYPES, AUTO, BOOL, FLOAT, INT, LONG, STRING, ULONG, VOID,
@@ -21,6 +22,10 @@ export interface EmitOptions {
    * but never calls Serial.begin (default 9600). 0 disables the insertion.
    */
   serialBaud?: number;
+  /** `#` comments to carry into the C++ (source order). */
+  comments?: SourceComment[];
+  /** Lines on which a token starts (ascending); needed to place comments at the end of a block. */
+  codeLines?: number[];
 }
 
 // C operator precedence (higher binds tighter).
@@ -140,9 +145,18 @@ class Emitter {
   private fn: FnState | undefined;
   private diags: Diagnostic[];
   private needsSerialBegin = false;
+  private readonly comments: SourceComment[];
+  private commentDone: boolean[];
+  /** Last source line written to `out` (statement or comment): decides where blank lines go. */
+  private srcLine = 0;
+  /** Source lines holding code or a comment (undefined: unknown, every skipped line counts as blank). */
+  private readonly nonBlank: Set<number> | undefined;
 
   constructor(private readonly options: EmitOptions, private readonly realDiags: Diagnostic[]) {
     this.diags = realDiags;
+    this.comments = options.comments ?? [];
+    this.commentDone = this.comments.map(() => false);
+    if (options.codeLines) this.nonBlank = new Set([...options.codeLines, ...this.comments.map((c) => c.line)]);
   }
 
   run(mod: Module): string | undefined {
@@ -196,17 +210,23 @@ class Emitter {
     if (!this.funcs.has("setup")) this.error({ line: 1, column: 0, length: 1 }, "missing 'def setup():'");
     if (!this.funcs.has("loop")) this.error({ line: 1, column: 0, length: 1 }, "missing 'def loop():'");
 
-    // ---- emit: globals (source order), then functions (source order)
-    let prev: Stmt | undefined;
+    // ---- emit: globals (source order), then functions (source order).
+    // Module-level comments go with the item that follows them in the source (imports emit nothing,
+    // so a file's leading comments land before the first global or function).
+    const items = [...globalStmts, ...defs].sort((a, b) => a.loc.line - b.loc.line);
+    const regionStart = new Map<Stmt, number>(items.map((s, i) => [s, i > 0 ? endLine(items[i - 1]) : 0]));
     for (const g of globalStmts) {
-      if (prev && g.loc.line > endLine(prev) + 1) this.blank();
+      this.flushComments(g.loc.line, regionStart.get(g)!, 0);
+      if (this.gapBefore(g.loc.line)) this.blank();
       this.emitGlobal(this.globals.get(this.targetName(g))!);
-      prev = g;
     }
     for (const d of defs) {
       this.blank();
+      this.flushComments(d.loc.line, regionStart.get(d)!, 0);
+      if (this.gapBefore(d.loc.line)) this.blank();
       this.emitFunction(this.funcs.get(d.name)!);
     }
+    this.flushComments(Infinity); // whatever is left: comments after the last item
 
     if (this.errorCount() > errorsBefore) return undefined;
     return this.render();
@@ -434,6 +454,7 @@ class Emitter {
         this.line(`Serial.begin(${this.options.serialBaud ?? 9600}); // added by py-ard: print() needs it`);
       }
       this.emitBody(f.def.body);
+      this.flushBlockEnd(f.def.body);
     });
     this.indent--;
     this.line("}");
@@ -569,11 +590,10 @@ class Emitter {
   // ================================================================ statements
 
   private emitBody(stmts: Stmt[]): void {
-    let prev: Stmt | undefined;
     for (const s of stmts) {
-      if (prev && s.loc.line > endLine(prev) + 1) this.blank();
+      this.flushComments(s.loc.line, this.fn?.info.def.loc.line ?? 0);
+      if (this.gapBefore(s.loc.line)) this.blank();
       this.stmt(s);
-      prev = s;
     }
   }
 
@@ -619,6 +639,7 @@ class Emitter {
   private block(body: Stmt[]): void {
     this.indent++;
     this.emitBody(body);
+    this.flushBlockEnd(body);
     this.indent--;
   }
 
@@ -1158,8 +1179,69 @@ class Emitter {
 
   // ================================================================ output
 
+  /** Adds a C++ line; with `pyLine`, a trailing `#` comment of that Python line is appended. */
   private line(text: string, pyLine?: number): void {
-    this.out.push({ text: "  ".repeat(this.indent) + text, pyLine });
+    let out = "  ".repeat(this.indent) + text;
+    if (pyLine !== undefined) {
+      const i = this.comments.findIndex((c, i) => !this.commentDone[i] && c.trailing && c.line === pyLine);
+      if (i >= 0) {
+        this.commentDone[i] = true;
+        out += "  " + cComment(this.comments[i].text);
+      }
+      this.srcLine = pyLine;
+    }
+    this.out.push({ text: out, pyLine });
+  }
+
+  /**
+   * True if the source has a blank line between what was emitted last and `line`. Lines that emit
+   * nothing (`global`, `else:`, imports) don't count as blank.
+   */
+  private gapBefore(line: number): boolean {
+    if (this.srcLine === 0 || line <= this.srcLine + 1) return false;
+    if (!this.nonBlank) return true;
+    for (let l = this.srcLine + 1; l < line; l++) if (!this.nonBlank.has(l)) return true;
+    return false;
+  }
+
+  /**
+   * Emits the not yet emitted comments with after < line < before, as full lines at the current
+   * indentation. `maxColumn` 0 limits it to unindented comments (module level).
+   */
+  private flushComments(before: number, after = 0, maxColumn = Infinity): void {
+    for (let i = 0; i < this.comments.length; i++) {
+      const c = this.comments[i];
+      if (c.line >= before) break;
+      if (this.commentDone[i] || c.line <= after || c.column > maxColumn) continue;
+      this.emitComment(i);
+    }
+  }
+
+  /**
+   * Comments after a block's last statement belong to the block while they are indented at least
+   * as far as its statements (and no code comes in between); left-over trailing comments of the
+   * block's lines (e.g. after `pass`) go here too.
+   */
+  private flushBlockEnd(body: Stmt[]): void {
+    if (body.length === 0 || this.comments.length === 0) return;
+    const column = body[0].loc.column;
+    const last = endLine(body.at(-1)!);
+    const first = body[0].loc.line;
+    const next = this.options.codeLines?.find((l) => l > last) ?? Infinity;
+    for (let i = 0; i < this.comments.length; i++) {
+      const c = this.comments[i];
+      if (this.commentDone[i] || c.line < first) continue;
+      if (c.line >= next || (c.line > last && c.column < column)) break;
+      this.emitComment(i);
+    }
+  }
+
+  private emitComment(i: number): void {
+    const c = this.comments[i];
+    if (this.gapBefore(c.line)) this.blank();
+    this.commentDone[i] = true;
+    this.out.push({ text: "  ".repeat(this.indent) + cComment(c.text), pyLine: c.line });
+    this.srcLine = c.line;
   }
 
   private blank(): void {
@@ -1206,6 +1288,8 @@ class Emitter {
     const savedDiags = this.diags;
     const savedOut = this.out;
     const savedIndent = this.indent;
+    const savedDone = [...this.commentDone];
+    const savedSrcLine = this.srcLine;
     this.diags = [];
     this.out = [];
     try {
@@ -1214,6 +1298,8 @@ class Emitter {
       this.diags = savedDiags;
       this.out = savedOut;
       this.indent = savedIndent;
+      this.commentDone = savedDone;
+      this.srcLine = savedSrcLine;
     }
   }
 
@@ -1382,6 +1468,12 @@ function findStmt(stmts: Stmt[], pred: (s: Stmt) => boolean): Stmt | undefined {
     if (!found && pred(s)) found = s;
   });
   return found;
+}
+
+/** `#` comment text → `//` comment. A trailing backslash would continue a C++ `//` comment onto the next line. */
+function cComment(text: string): string {
+  const t = text.trimEnd();
+  return "//" + (t.endsWith("\\") ? t + " ." : t);
 }
 
 function endLine(s: Stmt): number {

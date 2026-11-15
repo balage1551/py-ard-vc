@@ -6,6 +6,11 @@ void setup();
 bool measure_environment();
 void loop();
 
+#line 1 "DHT11_Example.ard.py"
+// Python port of examples-c/Lesson 12 DHT11 Temperature and Humidity Sensor/DHT11_Example/DHT11_Example.ino
+// Prints temperature and humidity from a DHT11 every few seconds.
+// Needs the kit library DHT (libs/DHT.zip, which contains dht_nonblocking).
+
 #line 6 "DHT11_Example.ard.py"
 const int DHT_SENSOR_PIN = 2;
 
@@ -21,8 +26,8 @@ void setup() {
 }
 
 bool measure_environment() {
-
-#line 23 "DHT11_Example.ard.py"
+#line 22 "DHT11_Example.ard.py"
+  // measure once every four seconds
   if (millis() - measurement_timestamp > 3000) {
     if (dht_sensor.measure(&temperature, &humidity)) {
       measurement_timestamp = millis();

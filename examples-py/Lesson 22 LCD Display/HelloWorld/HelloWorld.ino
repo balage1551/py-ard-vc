@@ -5,16 +5,21 @@
 void setup();
 void loop();
 
-#line 6 "HelloWorld.ard.py"
+#line 1 "HelloWorld.ard.py"
+// Python port of examples-c/Lesson 22 LCD Display/HelloWorld/HelloWorld.ino
+// Shows "Hello, World!" and the seconds since reset on a 16x2 LCD.
+
+#line 5 "HelloWorld.ard.py"
+// LCD interface pins: RS, E, D4, D5, D6, D7
 LiquidCrystal lcd(7, 8, 9, 10, 11, 12);
 
 #line 9 "HelloWorld.ard.py"
 void setup() {
-  lcd.begin(16, 2);
+  lcd.begin(16, 2);  // columns, rows
   lcd.print("Hello, World!");
 }
 
 void loop() {
-  lcd.setCursor(0, 1);
-  lcd.print(millis() / 1000);
+  lcd.setCursor(0, 1);  // column 0, line 1 (the second row; counting starts at 0)
+  lcd.print(millis() / 1000);  // seconds since reset
 }

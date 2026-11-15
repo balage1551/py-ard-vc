@@ -5,7 +5,10 @@ void updateShiftRegister();
 void setup();
 void loop();
 
-#line 4 "The_Serial_Monitor.ard.py"
+#line 1 "The_Serial_Monitor.ard.py"
+// Python port of examples-c/Lesson 25 The Serial Monitor/The_Serial_Monitor/The_Serial_Monitor.ino
+// Type 0-7 in the serial monitor to light that LED (via a 74HC595), x to clear all.
+
 const int latchPin = 11;
 const int clockPin = 9;
 const int dataPin = 12;
@@ -25,7 +28,7 @@ void setup() {
   pinMode(clockPin, OUTPUT);
   updateShiftRegister();
   Serial.begin(9600);
-  while (!Serial) {
+  while (!Serial) {  // wait until Serial is ready (Leonardo)
   }
   Serial.println(F("Enter LED Number 0 to 7 or 'x' to clear"));
 }

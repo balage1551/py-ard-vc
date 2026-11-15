@@ -2,11 +2,16 @@ import { BaseErrorListener, CharStream, CommonTokenStream, type ATNSimulator, ty
 import { PySubsetLexer } from "../generated/PySubsetLexer.js";
 import { FileContext, PySubsetParser } from "../generated/PySubsetParser.js";
 import type { Diagnostic } from "../diagnostics.js";
+import type { SourceComment } from "./PySubsetLexerBase.js";
 import { friendlySyntaxMessage } from "./syntaxMessages.js";
 
 export interface ParseResult {
   tree: FileContext;
   diagnostics: Diagnostic[];
+  /** `#` comments in source order. */
+  comments: SourceComment[];
+  /** Lines on which a token starts, ascending. */
+  codeLines: number[];
 }
 
 class CollectingErrorListener extends BaseErrorListener {
@@ -47,5 +52,5 @@ export function parse(source: string): ParseResult {
 
   const tree = parser.file();
   diagnostics.sort((a, b) => a.line - b.line || a.column - b.column);
-  return { tree, diagnostics: diagnostics.slice(0, 1) };
+  return { tree, diagnostics: diagnostics.slice(0, 1), comments: [...lexer.comments], codeLines: [...lexer.codeLines] };
 }

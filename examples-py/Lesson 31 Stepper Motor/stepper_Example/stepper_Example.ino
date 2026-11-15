@@ -5,11 +5,15 @@
 void setup();
 void loop();
 
-#line 5 "stepper_Example.ard.py"
-const int stepsPerRevolution = 2048;
-const int rolePerMinute = 15;
+#line 1 "stepper_Example.ard.py"
+// Python port of examples-c/Lesson 31 Stepper Motor/stepper_Example/stepper_Example.ino
+// Turns a 28BYJ-48 stepper one revolution clockwise, then one counterclockwise.
 
-Stepper myStepper(stepsPerRevolution, 8, 10, 9, 11);
+#line 5 "stepper_Example.ard.py"
+const int stepsPerRevolution = 2048;  // steps per revolution of the output shaft
+const int rolePerMinute = 15;  // the 28BYJ-48 works at 0..17 rpm
+
+Stepper myStepper(stepsPerRevolution, 8, 10, 9, 11);  // pins IN1, IN3, IN2, IN4
 
 #line 11 "stepper_Example.ard.py"
 void setup() {

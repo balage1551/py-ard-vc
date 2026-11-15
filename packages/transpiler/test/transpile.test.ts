@@ -355,3 +355,87 @@ describe("errors", () => {
     expect(errors(`${MAIN}\ndef f(x):\n    pass\n`)).toEqual(["7: parameter 'x' needs a type annotation, e.g. x: int"]);
   });
 });
+
+describe("comments", () => {
+  /** The module after the prototypes, without #line directives. */
+  const body = (source: string, options = {}) => {
+    const { code, diagnostics } = transpile(source, { fileName: "t.ard.py", lineDirectives: false, ...options });
+    expect(diagnostics).toEqual([]);
+    return code!.split("\n").slice(code!.split("\n").indexOf("void loop();") + 2).join("\n");
+  };
+
+  it("carries full-line and trailing comments into the C++, at the right indentation", () => {
+    const src = [
+      "# Blink sketch",
+      "# second line",
+      "import Servo",
+      "",
+      "led = 13  # the LED pin",
+      "",
+      "# runs once",
+      "def setup():",
+      "    pinMode(led, OUTPUT)",
+      "",
+      "def loop():  # forever",
+      "    global led",
+      "    # switch on",
+      "    digitalWrite(led, HIGH)",
+      "    if led > 3:",
+      "        led -= 1",
+      "        # end of the if body",
+      "    else:  # rare",
+      "        pass  # nothing to do",
+      "    # end of loop body",
+      "# end of file",
+      "",
+    ].join("\n");
+    expect(body(src)).toBe(
+      [
+        "// Blink sketch",
+        "// second line",
+        "",
+        "int led = 13;  // the LED pin",
+        "",
+        "// runs once",
+        "void setup() {",
+        "  pinMode(led, OUTPUT);",
+        "}",
+        "",
+        "void loop() {  // forever",
+        "  // switch on",
+        "  digitalWrite(led, HIGH);",
+        "  if (led > 3) {",
+        "    led -= 1;",
+        "    // end of the if body",
+        "  } else {",
+        "    // rare",
+        "    // nothing to do",
+        "  }",
+        "  // end of loop body",
+        "}",
+        "// end of file",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("keeps a comment with the item that follows it when globals are emitted before functions", () => {
+    const src = "def setup():\n    pass\n\n# the counter\ncount = 0\n\ndef loop():\n    # count up\n    global count\n    count += 1\n";
+    expect(body(src)).toBe(
+      ["// the counter", "int count = 0;", "", "void setup() {", "}", "", "void loop() {", "  // count up", "  count += 1;", "}", ""].join("\n"),
+    );
+  });
+
+  it("doesn't let a trailing backslash continue the // comment", () => {
+    expect(body(`x = 1  # path\\\n${MAIN}`)).toContain("int x = 1;  // path\\ .");
+  });
+
+  it("can be switched off", () => {
+    expect(body(`# hello\nx = 1  # one\n${MAIN}`, { comments: false })).not.toContain("//");
+  });
+
+  it("maps comment lines like code: no #line directive needed while lines stay in step", () => {
+    const { code } = transpile("# a\n# b\nx = 1\n" + MAIN, { fileName: "t.ard.py" });
+    expect(code).toContain('#line 1 "t.ard.py"\n// a\n// b\nconst int x = 1;\n\n#line 4 "t.ard.py"\nvoid setup() {');
+  });
+});

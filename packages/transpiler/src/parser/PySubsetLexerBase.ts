@@ -1,5 +1,13 @@
 import { CommonToken, Lexer, Token, type CharStream } from "antlr4ng";
 
+/** A `#` comment: 1-based line, 0-based column, text after the `#`; `trailing` if code precedes it on its line. */
+export interface SourceComment {
+  line: number;
+  column: number;
+  text: string;
+  trailing: boolean;
+}
+
 /**
  * Base class of the generated PySubsetLexer (see `superClass` in PySubsetLexer.g4).
  *
@@ -14,6 +22,11 @@ import { CommonToken, Lexer, Token, type CharStream } from "antlr4ng";
  * but mixing tabs and spaces within one indentation is reported as an error.
  */
 export abstract class PySubsetLexerBase extends Lexer {
+  /** `#` comments in source order (text without the `#`). */
+  readonly comments: SourceComment[] = [];
+  /** Lines on which a token starts (ascending): tells which comments end a block. */
+  readonly codeLines: number[] = [];
+  private lastCodeLine = 0;
   private readonly pending: Token[] = [];
   private indentStack: number[] = [0];
   private parenDepth = 0;
@@ -37,6 +50,9 @@ export abstract class PySubsetLexerBase extends Lexer {
     this.indentStack = [0];
     this.parenDepth = 0;
     this.lastEmitted = undefined;
+    this.comments.length = 0;
+    this.codeLines.length = 0;
+    this.lastCodeLine = 0;
     super.reset(seekBack);
   }
 
@@ -53,6 +69,20 @@ export abstract class PySubsetLexerBase extends Lexer {
 
   private process(token: Token): void {
     const t = this.types;
+    if (token.channel === Token.HIDDEN_CHANNEL) {
+      // Comments: collected for the emitter, never passed to the parser.
+      this.comments.push({
+        line: token.line,
+        column: token.column,
+        text: (token.text ?? "").slice(1),
+        trailing: this.lastCodeLine === token.line,
+      });
+      return;
+    }
+    if (token.type !== Token.EOF && token.type !== t.NEWLINE && token.line !== this.lastCodeLine) {
+      this.lastCodeLine = token.line;
+      this.codeLines.push(token.line);
+    }
     if (token.type === Token.EOF) {
       this.handleEof(token);
     } else if (token.type === t.NEWLINE) {

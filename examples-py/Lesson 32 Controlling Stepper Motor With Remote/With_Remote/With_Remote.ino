@@ -6,38 +6,43 @@
 void setup();
 void loop();
 
-#line 7 "With_Remote.ard.py"
-const int STEPS = 32;
-int Steps2Take = 0;
-const int receiver = 12;
+#line 1 "With_Remote.ard.py"
+// Python port of examples-c/Lesson 32 Controlling Stepper Motor With Remote/With_Remote/With_Remote.ino
+// VOL+ on the IR remote turns the stepper one revolution clockwise, VOL- counterclockwise.
+// Needs the kit library IRremote (libs/IRremote.zip).
 
-#line 12 "With_Remote.ard.py"
+#line 7 "With_Remote.ard.py"
+const int STEPS = 32;  // steps per revolution of the internal shaft
+int Steps2Take = 0;  // 2048 = one revolution of the output shaft
+const int receiver = 12;  // signal pin of the IR receiver
+
+// motor driver pins IN1, IN2, IN3, IN4 in the sequence 1-3-2-4
 Stepper small_stepper(STEPS, 8, 10, 9, 11);
 IRrecv irrecv(receiver);
 decode_results results;
 
 #line 17 "With_Remote.ard.py"
 void setup() {
-  irrecv.enableIRIn();
+  irrecv.enableIRIn();  // start the receiver
 }
 
 void loop() {
 #line 23 "With_Remote.ard.py"
-  if (irrecv.decode(&results)) {
-    if (results.value == 0xFFA857L) {
-      small_stepper.setSpeed(500);
-      Steps2Take = 2048;
+  if (irrecv.decode(&results)) {  // have we received an IR signal?
+    if (results.value == 0xFFA857L) {  // VOL+ pressed
+      small_stepper.setSpeed(500);  // max seems to be 500
+      Steps2Take = 2048;  // rotate CW
       small_stepper.step(Steps2Take);
       delay(2000);
-    } else if (results.value == 0xFF629DL) {
+    } else if (results.value == 0xFF629DL) {  // VOL- pressed
       small_stepper.setSpeed(500);
-      Steps2Take = -2048;
+      Steps2Take = -2048;  // rotate CCW
       small_stepper.step(Steps2Take);
       delay(2000);
     }
 #line 34 "With_Remote.ard.py"
-    irrecv.resume();
-    const int pin_items_35[] = {8, 9, 10, 11};
+    irrecv.resume();  // receive the next value
+    const int pin_items_35[] = {8, 9, 10, 11};  // motor coils off
 #line 35 "With_Remote.ard.py"
     for (int pin : pin_items_35) {
       digitalWrite(pin, LOW);

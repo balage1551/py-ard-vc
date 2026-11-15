@@ -6,27 +6,31 @@ void isr();
 void setup();
 void loop();
 
+#line 1 "With_Encoder.ard.py"
+// Python port of examples-c/Lesson 33 Controlling Stepper Motor With Rotary Encoder/With_Encoder/With_Encoder.ino
+// The stepper follows a rotary encoder; pressing the encoder button returns it to the start position.
+
 #line 5 "With_Encoder.ard.py"
-const int STEPS = 32;
+const int STEPS = 32;  // steps per revolution of the internal shaft (2048 for the output shaft)
 
-volatile bool TurnDetected = false;
-volatile bool rotationdirection = false;
+volatile bool TurnDetected = false;  // set by the interrupt handler
+volatile bool rotationdirection = false;  // CW or CCW rotation
 
-const int PinCLK = 2;
-const int PinDT = 3;
-const int PinSW = 4;
+const int PinCLK = 2;  // generates interrupts from the CLK signal
+const int PinDT = 3;  // reads the DT signal
+const int PinSW = 4;  // reads the push button
 
-int RotaryPosition = 0;
-int PrevPosition = 0;
-int StepsToTake = 0;
+int RotaryPosition = 0;  // stepper motor position
+int PrevPosition = 0;  // previous rotary position
+int StepsToTake = 0;  // how far to move the stepper
 
-#line 19 "With_Encoder.ard.py"
+// motor driver pins IN1, IN2, IN3, IN4 in the sequence 1-3-2-4
 Stepper small_stepper(STEPS, 8, 10, 9, 11);
 
 #line 22 "With_Encoder.ard.py"
 void isr() {
 #line 25 "With_Encoder.ard.py"
-  delay(4);
+  delay(4);  // debounce
   if (digitalRead(PinCLK)) {
     rotationdirection = digitalRead(PinDT) == HIGH;
   } else {
@@ -40,22 +44,22 @@ void setup() {
   pinMode(PinCLK, INPUT);
   pinMode(PinDT, INPUT);
   pinMode(PinSW, INPUT);
-  digitalWrite(PinSW, HIGH);
-  attachInterrupt(0, isr, FALLING);
+  digitalWrite(PinSW, HIGH);  // pull-up resistor for the switch
+  attachInterrupt(0, isr, FALLING);  // interrupt 0 is pin 2 on the Arduino UNO
 }
 
 void loop() {
 #line 43 "With_Encoder.ard.py"
-  small_stepper.setSpeed(700);
-  if (!digitalRead(PinSW)) {
-    if (RotaryPosition != 0) {
+  small_stepper.setSpeed(700);  // max seems to be 700
+  if (!digitalRead(PinSW)) {  // button pressed?
+    if (RotaryPosition != 0) {  // move back to the start position
       small_stepper.step(-(RotaryPosition * 50));
       RotaryPosition = 0;
     }
   }
 
 #line 49 "With_Encoder.ard.py"
-  if (TurnDetected) {
+  if (TurnDetected) {  // rotation detected
     PrevPosition = RotaryPosition;
     if (rotationdirection) {
       RotaryPosition = RotaryPosition - 1;
@@ -63,21 +67,21 @@ void loop() {
       RotaryPosition = RotaryPosition + 1;
     }
 #line 55 "With_Encoder.ard.py"
-    TurnDetected = false;
+    TurnDetected = false;  // don't repeat until a new rotation is detected
 
-    if (PrevPosition + 1 == RotaryPosition) {
+    if (PrevPosition + 1 == RotaryPosition) {  // move CW
       StepsToTake = 50;
       small_stepper.step(StepsToTake);
     }
 #line 60 "With_Encoder.ard.py"
-    if (RotaryPosition + 1 == PrevPosition) {
+    if (RotaryPosition + 1 == PrevPosition) {  // move CCW
       StepsToTake = -50;
       small_stepper.step(StepsToTake);
     }
   }
 
 #line 64 "With_Encoder.ard.py"
-  const int pin_items_64[] = {8, 9, 10, 11};
+  const int pin_items_64[] = {8, 9, 10, 11};  // motor coils off
 #line 64 "With_Encoder.ard.py"
   for (int pin : pin_items_64) {
     digitalWrite(pin, LOW);

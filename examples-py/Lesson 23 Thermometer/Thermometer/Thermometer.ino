@@ -5,10 +5,14 @@
 void setup();
 void loop();
 
+#line 1 "Thermometer.ard.py"
+// Python port of examples-c/Lesson 23 Thermometer/Thermometer/Thermometer.ino
+// Measures temperature with a thermistor (A0) and shows it in Celsius on a 16x2 LCD.
+
 #line 5 "Thermometer.ard.py"
 const int tempPin = 0;
 
-#line 8 "Thermometer.ard.py"
+//                    RS  E  D4  D5  D6  D7
 LiquidCrystal lcd(7, 8, 9, 10, 11, 12);
 
 #line 11 "Thermometer.ard.py"
@@ -18,14 +22,14 @@ void setup() {
 
 void loop() {
   int tempReading = analogRead(tempPin);
-
+  // Steinhart-Hart equation for the thermistor
   float tempK = log(10000.0 * (1024.0 / tempReading - 1));
-  tempK = 1 / (0.001129148 + (0.000234125 + 0.0000000876741 * tempK * tempK) * tempK);
-  float tempC = tempK - 273.15;
+  tempK = 1 / (0.001129148 + (0.000234125 + 0.0000000876741 * tempK * tempK) * tempK);  // Kelvin
+  float tempC = tempK - 273.15;  // Kelvin to Celsius
+  // for Fahrenheit: tempF = (tempC * 9.0) / 5.0 + 32.0, then lcd.print(tempF) below
 
-#line 23 "Thermometer.ard.py"
   lcd.setCursor(0, 0);
-  lcd.print("Temp         C  ");
+  lcd.print("Temp         C  ");  // or "Temp         F  "
   lcd.setCursor(6, 0);
   lcd.print(tempC);
   delay(500);

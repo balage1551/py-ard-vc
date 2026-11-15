@@ -4,12 +4,15 @@
 void setup();
 void loop();
 
-#line 4 "RGB_LED.ard.py"
+#line 1 "RGB_LED.ard.py"
+// Python port of examples-c/Lesson 4 RGB LED/RGB_LED/RGB_LED.ino
+// Fades an RGB LED red -> green -> blue -> red.
+
 const int BLUE = 3;
 const int GREEN = 5;
 const int RED = 6;
 
-const int delayTime = 10;
+const int delayTime = 10;  // fading time between colours (ms)
 
 int redValue = 0;
 int greenValue = 0;
@@ -28,11 +31,11 @@ void setup() {
 void loop() {
 
 #line 27 "RGB_LED.ard.py"
-  redValue = 255;
+  redValue = 255;  // choose a value between 1 and 255 to change the colour
   greenValue = 0;
   blueValue = 0;
 
-  for (int i = 0; i < 255; i++) {
+  for (int i = 0; i < 255; i++) {  // fades out red, brings green to full
     redValue -= 1;
     greenValue += 1;
     analogWrite(RED, redValue);
@@ -45,7 +48,7 @@ void loop() {
   greenValue = 255;
   blueValue = 0;
 
-  for (int i = 0; i < 255; i++) {
+  for (int i = 0; i < 255; i++) {  // fades out green, brings blue to full
     greenValue -= 1;
     blueValue += 1;
     analogWrite(GREEN, greenValue);
@@ -58,7 +61,7 @@ void loop() {
   greenValue = 0;
   blueValue = 255;
 
-  for (int i = 0; i < 255; i++) {
+  for (int i = 0; i < 255; i++) {  // fades out blue, brings red to full
     blueValue -= 1;
     redValue += 1;
     analogWrite(BLUE, blueValue);

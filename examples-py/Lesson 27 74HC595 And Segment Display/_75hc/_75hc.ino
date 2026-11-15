@@ -5,13 +5,17 @@ void setup();
 void sevenSegWrite(byte digit);
 void loop();
 
-#line 5 "_75hc.ard.py"
+#line 1 "_75hc.ard.py"
+// Python port of examples-c/Lesson 27 74HC595 And Segment Display/_75hc/_75hc.ino
+// Counts down 9..0 on a seven-segment display driven by a 74HC595.
+
+// LED digit patterns 0-9; bit order Q0..Q7 of the 74HC595 = segments a..g (1 = on)
 byte seven_seg_digits[] = {0b11111100, 0b01100000, 0b11011010, 0b11110010, 0b01100110, 0b10110110, 0b10111110, 0b11100000, 0b11111110, 0b11100110};
 
 #line 18 "_75hc.ard.py"
-const int latchPin = 3;
-const int clockPin = 4;
-const int dataPin = 2;
+const int latchPin = 3;  // ST_CP of 74HC595 (pin 3, latch)
+const int clockPin = 4;  // SH_CP of 74HC595 (pin 4, clock)
+const int dataPin = 2;  // DS of 74HC595 (pin 2)
 
 #line 23 "_75hc.ard.py"
 void setup() {
@@ -28,10 +32,21 @@ void sevenSegWrite(byte digit) {
 }
 
 void loop() {
-  for (int digit = 10; digit > 0; digit--) {
+  for (int digit = 10; digit > 0; digit--) {  // count from 9 to 0
     delay(1000);
     sevenSegWrite(digit - 1);
   }
 #line 40 "_75hc.ard.py"
   delay(3000);
 }
+#line 6 "_75hc.ard.py"
+// 0
+// 1
+// 2
+// 3
+// 4
+// 5
+// 6
+// 7
+// 8
+// 9

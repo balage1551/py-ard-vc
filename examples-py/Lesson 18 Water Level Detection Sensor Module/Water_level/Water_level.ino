@@ -4,7 +4,10 @@
 void setup();
 void loop();
 
-#line 4 "Water_level.ard.py"
+#line 1 "Water_level.ard.py"
+// Python port of examples-c/Lesson 18 Water Level Detection Sensor Module/Water_level/Water_level.ino
+// Prints the water level whenever it changes by more than 10.
+
 const int adc_id = 0;
 int HistoryValue = 0;
 
@@ -15,7 +18,7 @@ void setup() {
 
 void loop() {
 #line 14 "Water_level.ard.py"
-  int value = analogRead(adc_id);
+  int value = analogRead(adc_id);  // get the ADC value
 
   if ((HistoryValue >= value && HistoryValue - value > 10) || (HistoryValue < value && value - HistoryValue > 10)) {
     Serial.print(F("ADC")); Serial.print(adc_id); Serial.print(F(" level is ")); Serial.println(value);

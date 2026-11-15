@@ -4,7 +4,10 @@
 void setup();
 void loop();
 
-#line 4 "Digital_Inputs.ard.py"
+#line 1 "Digital_Inputs.ard.py"
+// Python version of examples-c/Lesson 5 Digital Inputs/Digital_Inputs/Digital_Inputs.ino
+// Button A (pin 9) turns the LED (pin 5) on, button B (pin 8) turns it off.
+
 const int ledPin = 5;
 const int buttonApin = 9;
 const int buttonBpin = 8;

@@ -4,10 +4,13 @@
 void setup();
 void loop();
 
-#line 4 "Analog_Joystick.ard.py"
-const int SW_pin = 2;
-const int X_pin = 0;
-const int Y_pin = 1;
+#line 1 "Analog_Joystick.ard.py"
+// Python port of examples-c/Lesson 13 Analog Joystick Module/Analog_Joystick/Analog_Joystick.ino
+// Prints the joystick switch state and X/Y positions once per second.
+
+const int SW_pin = 2;  // digital pin connected to the switch output
+const int X_pin = 0;  // analog pin connected to X output
+const int Y_pin = 1;  // analog pin connected to Y output
 
 #line 9 "Analog_Joystick.ard.py"
 void setup() {

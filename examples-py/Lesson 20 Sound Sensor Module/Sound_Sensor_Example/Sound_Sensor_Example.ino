@@ -4,16 +4,21 @@
 void setup();
 void loop();
 
-#line 6 "Sound_Sensor_Example.ard.py"
-const int sensorAnalogPin = A0;
-const int sensorDigitalPin = 7;
+#line 1 "Sound_Sensor_Example.ard.py"
+// Python port of examples-c/Lesson 20 Sound Sensor Module/Sound_Sensor_Example/Sound_Sensor_Example.ino
+// Prints the analog sound level (watch it in a serial plotter) and lights the
+// built-in LED when the sensor's digital output triggers. Adjust the sensitivity
+// with the screw on the sensor's blue potentiometer.
+
+const int sensorAnalogPin = A0;  // Sound Sensor analog output
+const int sensorDigitalPin = 7;  // Sound Sensor digital output
 int analogValue = 0;
 int digitalValue = 0;
-const int Led13 = 13;
+const int Led13 = 13;  // built-in LED (labelled L)
 
 #line 13 "Sound_Sensor_Example.ard.py"
 void setup() {
-  Serial.begin(9600);
+  Serial.begin(9600);  // the Serial Monitor/Plotter must use the same speed
   pinMode(sensorDigitalPin, INPUT);
   pinMode(Led13, OUTPUT);
 }
@@ -31,5 +36,5 @@ void loop() {
   }
 
 #line 30 "Sound_Sensor_Example.ard.py"
-  delay(50);
+  delay(50);  // don't overwhelm the serial interface
 }

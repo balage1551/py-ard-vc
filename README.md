@@ -49,6 +49,7 @@ In a `*.ard.py` file:
 - Status bar: board (`arduino:avr:uno`) and port (`COM3`); click to change. Port selection lists what
   `arduino-cli board list` finds, recognised boards first; settings are stored in the workspace.
 - Errors are checked while you type (syntax and py-ard rules); compiler errors after Compile.
+- `#` comments are carried into the `.ino` as `//` comments (trailing ones stay on their line).
 - `print()` works without `Serial.begin()`: py-ard adds it to `setup()` with `pyArd.monitorBaudRate` if the sketch has none.
 - Compile transpiles, writes `X/X.ino`, runs `arduino-cli compile`; compiler errors appear on the `.ard.py` line
   they come from (via `#line`). A missing library (`Foo.h: No such file`) gets an "Install Foo" button.

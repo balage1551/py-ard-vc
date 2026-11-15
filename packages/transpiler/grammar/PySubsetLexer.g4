@@ -119,7 +119,8 @@ NEWLINE : ('\r'? '\n' | '\r') [ \t\f]*;
 
 LINE_JOIN : '\\' [ \t]* ('\r'? '\n' | '\r') -> skip;
 WS        : [ \t\f]+ -> skip;
-COMMENT   : '#' ~[\r\n]* -> skip;
+// Hidden, not skipped: PySubsetLexerBase collects comments (carried into the C++) and drops them from the stream.
+COMMENT   : '#' ~[\r\n]* -> channel(HIDDEN);
 
 // Anything else becomes a single error token so the parser reports it cleanly.
 ERROR_CHAR : .;

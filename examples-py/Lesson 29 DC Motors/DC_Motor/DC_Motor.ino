@@ -4,7 +4,10 @@
 void setup();
 void loop();
 
-#line 4 "DC_Motor.ard.py"
+#line 1 "DC_Motor.ard.py"
+// Python port of examples-c/Lesson 29 DC Motors/DC_Motor/DC_Motor.ino
+// Exercises a DC motor through an L293D: back and forth, fast/slow stop, PWM speeds.
+
 const int ENABLE = 5;
 const int DIRA = 3;
 const int DIRB = 4;
@@ -18,39 +21,39 @@ void setup() {
 }
 
 void loop() {
-#line 18 "DC_Motor.ard.py"
+  // back and forth
   Serial.println(F("One way, then reverse"));
-  digitalWrite(ENABLE, HIGH);
+  digitalWrite(ENABLE, HIGH);  // enable on
   for (int i = 0; i < 5; i++) {
-    digitalWrite(DIRA, HIGH);
+    digitalWrite(DIRA, HIGH);  // one way
     digitalWrite(DIRB, LOW);
     delay(500);
-    digitalWrite(DIRA, LOW);
+    digitalWrite(DIRA, LOW);  // reverse
     digitalWrite(DIRB, HIGH);
     delay(500);
   }
 #line 27 "DC_Motor.ard.py"
-  digitalWrite(ENABLE, LOW);
+  digitalWrite(ENABLE, LOW);  // disable
   delay(2000);
 
-#line 31 "DC_Motor.ard.py"
+  // fast/slow stop
   Serial.println(F("fast Slow example"));
-  digitalWrite(ENABLE, HIGH);
-  digitalWrite(DIRA, HIGH);
+  digitalWrite(ENABLE, HIGH);  // enable on
+  digitalWrite(DIRA, HIGH);  // one way
   digitalWrite(DIRB, LOW);
   delay(3000);
-  digitalWrite(ENABLE, LOW);
+  digitalWrite(ENABLE, LOW);  // slow stop
   delay(1000);
-  digitalWrite(ENABLE, HIGH);
-  digitalWrite(DIRA, LOW);
+  digitalWrite(ENABLE, HIGH);  // enable on
+  digitalWrite(DIRA, LOW);  // the other way
   digitalWrite(DIRB, HIGH);
   delay(3000);
-  digitalWrite(DIRA, LOW);
+  digitalWrite(DIRA, LOW);  // fast stop
   delay(2000);
 
-#line 46 "DC_Motor.ard.py"
+  // PWM: full speed, then slower, then full again
   Serial.println(F("PWM full then slow"));
-  digitalWrite(DIRA, HIGH);
+  digitalWrite(DIRA, HIGH);  // one way
   digitalWrite(DIRB, LOW);
   const int speed_items_49[] = {255, 180, 128, 50, 128, 180, 255};
 #line 49 "DC_Motor.ard.py"
@@ -59,6 +62,6 @@ void loop() {
     delay(2000);
   }
 #line 52 "DC_Motor.ard.py"
-  digitalWrite(ENABLE, LOW);
+  digitalWrite(ENABLE, LOW);  // all done
   delay(10000);
 }

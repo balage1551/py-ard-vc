@@ -6,8 +6,12 @@ void setup();
 int read16();
 void loop();
 
+#line 1 "MPU-6050.ard.py"
+// Python port of examples-c/Lesson 16 GY-521 Module/MPU-6050/MPU-6050.ino
+// Reads the MPU-6050 accelerometer/gyro over I2C and prints the X and Y acceleration.
+
 #line 5 "MPU-6050.ard.py"
-const int MPU_addr = 0x68;
+const int MPU_addr = 0x68;  // I2C address of the MPU-6050
 
 int16_t AcX = 0;
 int16_t AcY = 0;
@@ -21,8 +25,8 @@ int16_t GyZ = 0;
 void setup() {
   Wire.begin();
   Wire.beginTransmission(MPU_addr);
-  Wire.write(0x6B);
-  Wire.write(0);
+  Wire.write(0x6B);  // PWR_MGMT_1 register
+  Wire.write(0);  // set to zero (wakes up the MPU-6050)
   Wire.endTransmission(true);
   Serial.begin(9600);
 }
@@ -35,17 +39,17 @@ int read16() {
 void loop() {
 #line 32 "MPU-6050.ard.py"
   Wire.beginTransmission(MPU_addr);
-  Wire.write(0x3B);
+  Wire.write(0x3B);  // starting with register 0x3B (ACCEL_XOUT_H)
   Wire.endTransmission(false);
-  Wire.requestFrom(MPU_addr, 14, true);
-  AcX = read16();
-  AcY = read16();
-  AcZ = read16();
-  Tmp = read16();
-  GyX = read16();
-  GyY = read16();
-  GyZ = read16();
+  Wire.requestFrom(MPU_addr, 14, true);  // request a total of 14 registers
+  AcX = read16();  // 0x3B, 0x3C
+  AcY = read16();  // 0x3D, 0x3E
+  AcZ = read16();  // 0x3F, 0x40
+  Tmp = read16();  // 0x41, 0x42
+  GyX = read16();  // 0x43, 0x44
+  GyY = read16();  // 0x45, 0x46
+  GyZ = read16();  // 0x47, 0x48
   Serial.print(F("AcX = ")); Serial.print(AcX); Serial.print(F(" | AcY = ")); Serial.println(AcY);
-
+  // print(f" | AcZ = {AcZ} | Tmp = {Tmp / 340.00 + 36.53} | GyX = {GyX} | GyY = {GyY} | GyZ = {GyZ}")
   delay(333);
 }

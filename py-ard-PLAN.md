@@ -327,3 +327,13 @@ Notes:
   Verified with pyright: 0 errors over all 33 examples; `lcd.setCursor`, inherited `lcd.print`, `reader.uid.uidByte`,
   `Wire.read()` resolve, `lcd.setCursr` is an error. Generated stubs for the kit + built-in libraries are committed
   in the repo root and examples-py.
+- 2026-11-15 — **Comments carried into the C++.** The lexer puts `#` comments on the hidden channel; `PySubsetLexerBase`
+  collects them (line, column, text, trailing or not) plus the lines that hold code, and drops them from the parser's
+  stream. The emitter writes them as `//` comments: a trailing comment goes onto the C++ line of its statement
+  (`if (...) {  // why`), full-line comments before the statement that follows them, at its indentation; comments
+  after a block's last statement stay in the block while they are indented at least as far as its statements.
+  Module-level comments stay with the global or function that follows them in the source, even though globals are
+  emitted before functions; a file's leading comments land above the first global. Blank lines now follow the source's
+  real blank lines (lines that emit nothing, like `global` or `else:`, no longer cause one), and comment lines carry
+  their Python line, so fewer `#line` directives are needed. A trailing `\` in a comment is defused (it would continue
+  a C++ `//` comment). Option `comments: false` (API) turns it off. All 33 examples still compile without warnings.

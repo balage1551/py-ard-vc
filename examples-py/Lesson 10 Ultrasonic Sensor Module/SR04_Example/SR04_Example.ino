@@ -5,6 +5,10 @@
 void setup();
 void loop();
 
+#line 1 "SR04_Example.ard.py"
+// Python port of examples-c/Lesson 10 Ultrasonic Sensor Module/SR04_Example/SR04_Example.ino
+// Prints the distance measured by an HC-SR04 once per second. Needs the kit library HC-SR04 (libs/HC-SR04.zip).
+
 #line 5 "SR04_Example.ard.py"
 const int TRIG_PIN = 12;
 const int ECHO_PIN = 11;

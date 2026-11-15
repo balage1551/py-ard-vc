@@ -6,6 +6,11 @@
 void setup();
 void loop();
 
+#line 1 "MF-RC522_RFID.ard.py"
+// Python port of examples-c/Lesson 21 RC522 RFID Module/MF-RC522_RFID/MF-RC522_RFID.ino
+// Reads the UID of a MIFARE card and writes a new UID to a UID-changeable card.
+// Wiring (Uno): RST 9, SDA(SS) 10, MOSI 11, MISO 12, SCK 13. Needs the kit library rfid (libs/rfid.zip).
+
 #line 7 "MF-RC522_RFID.ard.py"
 const int RST_PIN = 9;
 const int SS_PIN = 10;
@@ -16,12 +21,12 @@ MFRC522::MIFARE_Key key;
 #line 14 "MF-RC522_RFID.ard.py"
 void setup() {
   Serial.begin(9600);
-  while (!Serial) {
+  while (!Serial) {  // wait for the serial port (ATmega32U4 boards)
   }
   SPI.begin();
   mfrc522.PCD_Init();
   Serial.println(F("Warning: this example overwrites the UID of your UID changeable card, use with care!"));
-
+  // all keys are FFFFFFFFFFFFh at chip delivery from the factory
   for (int i = 0; i < 6; i++) {
     key.keyByte[i] = 0xFF;
   }
@@ -29,12 +34,14 @@ void setup() {
 
 #line 26 "MF-RC522_RFID.ard.py"
 void loop() {
-#line 28 "MF-RC522_RFID.ard.py"
+  // look for new cards, and select one if present
   if (!mfrc522.PICC_IsNewCardPresent() || !mfrc522.PICC_ReadCardSerial()) {
     delay(50);
     return;
   }
 
+#line 32 "MF-RC522_RFID.ard.py"
+  // a card is selected: dump its UID
   Serial.print(F("Card UID:"));
   for (int i = 0; i < mfrc522.uid.size; i++) {
     Serial.print(mfrc522.uid.uidByte[i] < 0x10 ? " 0" : " ");
@@ -43,12 +50,14 @@ void loop() {
 #line 37 "MF-RC522_RFID.ard.py"
   Serial.println();
 
-#line 40 "MF-RC522_RFID.ard.py"
+  // set a new UID
   byte newUid[] = {0xDE, 0xAD, 0xBE, 0xEF};
   if (mfrc522.MIFARE_SetUid(newUid, (byte)4, true)) {
     Serial.println(F("Wrote new UID to card."));
   }
 
+#line 44 "MF-RC522_RFID.ard.py"
+  // halt the card and re-select it so DumpToSerial doesn't get confused
   mfrc522.PICC_HaltA();
   if (!mfrc522.PICC_IsNewCardPresent() || !mfrc522.PICC_ReadCardSerial()) {
     return;

@@ -6,8 +6,12 @@ void translateIR();
 void setup();
 void loop();
 
+#line 1 "IR_Receiver_Module.ard.py"
+// Python port of examples-c/Lesson 14 IR Receiver Module/IR_Receiver_Module/IR_Receiver_Module.ino
+// Prints the name of the button pressed on the kit's IR remote. Needs the kit library IRremote (libs/IRremote.zip).
+
 #line 5 "IR_Receiver_Module.ard.py"
-const int receiver = 11;
+const int receiver = 11;  // signal pin of the IR receiver
 
 IRrecv irrecv(receiver);
 decode_results results;
@@ -64,18 +68,18 @@ void translateIR() {
     Serial.println(F(" other button   "));
   }
 #line 60 "IR_Receiver_Module.ard.py"
-  delay(500);
+  delay(500);  // no immediate repeat
 }
 
 void setup() {
   Serial.begin(9600);
   Serial.println(F("IR Receiver Button Decode"));
-  irrecv.enableIRIn();
+  irrecv.enableIRIn();  // start the receiver
 }
 
 void loop() {
-  if (irrecv.decode(&results)) {
+  if (irrecv.decode(&results)) {  // have we received an IR signal?
     translateIR();
-    irrecv.resume();
+    irrecv.resume();  // receive the next value
   }
 }

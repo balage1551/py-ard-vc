@@ -5,12 +5,15 @@ void setup();
 void Display(byte num);
 void loop();
 
-#line 4 "Four_Digital.ard.py"
-const int latch = 9;
-const int clock = 10;
-const int data = 8;
+#line 1 "Four_Digital.ard.py"
+// Python port of examples-c/Lesson 28 Four Digital Seven Segment Display/Four_Digital/Four_Digital.ino
+// Shows 1..F on a four-digit seven-segment display through a 74HC595.
 
-#line 9 "Four_Digital.ard.py"
+const int latch = 9;  // 74HC595 pin 9 STCP
+const int clock = 10;  // 74HC595 pin 10 SHCP
+const int data = 8;  // 74HC595 pin 8 DS
+
+// segment patterns for 0-9, A-F and blank
 byte table[] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F, 0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71, 0x00};
 
 #line 13 "Four_Digital.ard.py"

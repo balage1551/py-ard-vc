@@ -5,6 +5,9 @@
 void setup();
 void loop();
 
+#line 1 "lcd_counter.ard.py"
+// Reference example from the plan: counts up on a 16x2 LCD, LED on pin 13 shows odd/even.
+
 #line 4 "lcd_counter.ard.py"
 LiquidCrystal lcd(12, 11, 5, 4, 3, 2);
 int counter = 0;

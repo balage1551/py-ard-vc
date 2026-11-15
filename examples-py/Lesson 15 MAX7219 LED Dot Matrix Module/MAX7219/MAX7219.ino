@@ -9,19 +9,25 @@ void columns();
 void single();
 void loop();
 
-#line 7 "MAX7219.ard.py"
+#line 1 "MAX7219.ard.py"
+// Python port of examples-c/Lesson 15 MAX7219 LED Dot Matrix Module/MAX7219/MAX7219.ino
+// Shows "Arduino" letter by letter on an 8x8 MAX7219 matrix, then row, column and single-LED patterns.
+// Needs the kit library LedControl (libs/LedControl.zip).
+
+#line 6 "MAX7219.ard.py"
+// pin 12 = DataIn, pin 10 = CLK, pin 11 = LOAD(CS); one MAX72XX
 LedControl lc(12, 10, 11, 1);
 
 const unsigned long delaytime1 = 500;
 const unsigned long delaytime2 = 50;
 
-#line 13 "MAX7219.ard.py"
+// five rows per letter: A r d u i n o
 byte letters[] = {0b01111110, 0b10001000, 0b10001000, 0b10001000, 0b01111110, 0b00010000, 0b00100000, 0b00100000, 0b00010000, 0b00111110, 0b11111110, 0b00010010, 0b00100010, 0b00100010, 0b00011100, 0b00111110, 0b00000100, 0b00000010, 0b00000010, 0b00111100, 0b00000000, 0b00000010, 0b10111110, 0b00100010, 0b00000000, 0b00011110, 0b00100000, 0b00100000, 0b00010000, 0b00111110, 0b00011100, 0b00100010, 0b00100010, 0b00100010, 0b00011100};
 
 #line 24 "MAX7219.ard.py"
 void setup() {
-  lc.shutdown(0, false);
-  lc.setIntensity(0, 8);
+  lc.shutdown(0, false);  // wake up the MAX72XX from power-saving mode
+  lc.setIntensity(0, 8);  // medium brightness
   lc.clearDisplay(0);
 }
 
@@ -100,3 +106,11 @@ void loop() {
   columns();
   single();
 }
+#line 14 "MAX7219.ard.py"
+// A
+// r
+// d
+// u
+// i
+// n
+// o

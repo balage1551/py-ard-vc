@@ -5,7 +5,10 @@ void setup();
 void updateShiftRegister();
 void loop();
 
-#line 4 "Photocell.ard.py"
+#line 1 "Photocell.ard.py"
+// Python port of examples-c/Lesson 26 Photocell/Photocell/Photocell.ino
+// Shows the light level on eight LEDs (bar graph through a 74HC595).
+
 const int lightPin = 0;
 const int latchPin = 11;
 const int clockPin = 9;
@@ -29,14 +32,14 @@ void updateShiftRegister() {
 void loop() {
 #line 26 "Photocell.ard.py"
   int reading = analogRead(lightPin);
-  int numLEDSLit = reading / 57;
+  int numLEDSLit = reading / 57;  // 1023 / 9 / 2
   if (numLEDSLit > 8) {
     numLEDSLit = 8;
   }
 #line 30 "Photocell.ard.py"
-  leds = 0;
+  leds = 0;  // no LEDs lit to start
   for (int i = 0; i < numLEDSLit; i++) {
-    leds = leds + (1 << i);
+    leds = leds + (1 << i);  // sets the i'th bit
   }
 #line 33 "Photocell.ard.py"
   updateShiftRegister();

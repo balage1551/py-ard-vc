@@ -4,14 +4,17 @@
 void setup();
 void loop();
 
-#line 4 "Ball_Switch.ard.py"
+#line 1 "Ball_Switch.ard.py"
+// Python port of examples-c/Lesson 8 Ball Switch/Ball_Switch/Ball_Switch.ino
+// The LED on pin 13 lights while the tilt (ball) switch on pin 2 is closed.
+
 const int ledPin = 13;
 
 #line 7 "Ball_Switch.ard.py"
 void setup() {
   pinMode(ledPin, OUTPUT);
   pinMode(2, INPUT);
-  digitalWrite(2, HIGH);
+  digitalWrite(2, HIGH);  // enable the internal pull-up
 }
 
 void loop() {

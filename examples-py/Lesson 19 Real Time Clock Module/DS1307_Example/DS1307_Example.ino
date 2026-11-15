@@ -6,6 +6,11 @@
 void setup();
 void loop();
 
+#line 1 "DS1307_Example.ard.py"
+// Python port of examples-c/Lesson 19 Real Time Clock Module/DS1307_Example/DS1307_Example.ino
+// Sets the RTC to the compile time and prints the date and time every second.
+// Needs the kit library DS3231 (libs/DS3231.zip).
+
 #line 7 "DS1307_Example.ard.py"
 DS3231 clock;
 RTCDateTime dt;
@@ -15,8 +20,9 @@ void setup() {
   Serial.begin(9600);
   Serial.println(F("Initialize RTC module"));
   clock.begin();
-
-#line 18 "DS1307_Example.ard.py"
+  // manual: clock.setDateTime(2016, 12, 9, 11, 46, 00)
+  // Send the sketch's compile time to the Arduino. This runs at every restart:
+  // comment it out to keep the time stored in the DS3231 module.
   clock.setDateTime(__DATE__, __TIME__);
 }
 

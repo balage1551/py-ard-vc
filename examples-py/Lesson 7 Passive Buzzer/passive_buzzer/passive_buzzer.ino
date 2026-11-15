@@ -5,9 +5,14 @@
 void setup();
 void loop();
 
-#line 6 "passive_buzzer.ard.py"
+#line 1 "passive_buzzer.ard.py"
+// Python port of examples-c/Lesson 7 Passive Buzzer/passive_buzzer/passive_buzzer.ino
+// Plays the C major scale on a passive buzzer (pin 8). Needs the kit library pitches (libs/pitches.zip).
+
+#line 5 "passive_buzzer.ard.py"
+// notes in the melody
 int melody[] = {NOTE_C5, NOTE_D5, NOTE_E5, NOTE_F5, NOTE_G5, NOTE_A5, NOTE_B5, NOTE_C6};
-const int duration = 500;
+const int duration = 500;  // 500 milliseconds
 
 #line 10 "passive_buzzer.ard.py"
 void setup() {
@@ -16,9 +21,9 @@ void setup() {
 #line 14 "passive_buzzer.ard.py"
 void loop() {
   for (int note : melody) {
-    tone(8, note, duration);
+    tone(8, note, duration);  // pin 8 plays each note for 0.5 seconds
     delay(1000);
   }
 #line 18 "passive_buzzer.ard.py"
-  delay(2000);
+  delay(2000);  // restart after two seconds
 }

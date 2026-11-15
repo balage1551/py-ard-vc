@@ -5,13 +5,17 @@
 void setup();
 void loop();
 
+#line 1 "servo.ard.py"
+// Python port of examples-c/Lesson 9 Servo/servo/servo.ino
+// Swings a servo on pin 9 between 30, 90 and 150 degrees.
+
 #line 5 "servo.ard.py"
 Servo myservo;
 
 #line 8 "servo.ard.py"
 void setup() {
   myservo.attach(9);
-  myservo.write(90);
+  myservo.write(90);  // centre position
 }
 
 void loop() {

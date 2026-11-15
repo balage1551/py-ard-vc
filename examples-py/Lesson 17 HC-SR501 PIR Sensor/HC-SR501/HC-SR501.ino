@@ -4,11 +4,14 @@
 void setup();
 void loop();
 
-#line 4 "HC-SR501.ard.py"
-const int ledPin = 13;
-const int pirPin = 7;
+#line 1 "HC-SR501.ard.py"
+// Python port of examples-c/Lesson 17 HC-SR501 PIR Sensor/HC-SR501/HC-SR501.ino
+// The LED on pin 13 follows the PIR motion sensor output on pin 7.
 
-int pirValue = 0;
+const int ledPin = 13;  // LED on pin 13 of the Arduino
+const int pirPin = 7;  // input from the HC-SR501
+
+int pirValue = 0;  // last PIR reading
 
 #line 10 "HC-SR501.ard.py"
 void setup() {

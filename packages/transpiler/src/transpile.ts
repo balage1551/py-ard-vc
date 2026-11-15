@@ -19,6 +19,8 @@ export interface TranspileOptions {
   lineDirectives?: boolean;
   /** Baud rate of the Serial.begin() added when print() is used without one (default 9600, 0 = never add). */
   serialBaud?: number;
+  /** Carry `#` comments into the C++ as `//` comments (default true). */
+  comments?: boolean;
 }
 
 export interface TranspileResult {
@@ -29,7 +31,7 @@ export interface TranspileResult {
 
 /** Python subset source → Arduino C++ (.ino) source. Never throws on bad input. */
 export function transpile(source: string, options: TranspileOptions = {}): TranspileResult {
-  const { tree, diagnostics } = parse(source);
+  const { tree, diagnostics, comments, codeLines } = parse(source);
   if (diagnostics.some((d) => d.severity === "error")) return { diagnostics };
 
   const module = buildModule(tree, diagnostics);
@@ -44,6 +46,8 @@ export function transpile(source: string, options: TranspileOptions = {}): Trans
       headerOverrides: options.headerOverrides,
       lineDirectives: options.lineDirectives,
       serialBaud: options.serialBaud,
+      comments: options.comments === false ? [] : comments,
+      codeLines,
     },
     diagnostics,
   );

@@ -5,7 +5,10 @@ void setup();
 void backAndForth();
 void loop();
 
-#line 4 "Relay.ard.py"
+#line 1 "Relay.ard.py"
+// Python port of examples-c/Lesson 30 Relay/Relay/Relay.ino
+// Switches a motor back and forth through a relay / L293D.
+
 const int ENABLE = 5;
 const int DIRA = 3;
 const int DIRB = 4;
@@ -20,10 +23,10 @@ void setup() {
 
 void backAndForth() {
   for (int i = 0; i < 5; i++) {
-    digitalWrite(DIRA, HIGH);
+    digitalWrite(DIRA, HIGH);  // one way
     digitalWrite(DIRB, LOW);
     delay(750);
-    digitalWrite(DIRA, LOW);
+    digitalWrite(DIRA, LOW);  // reverse
     digitalWrite(DIRB, HIGH);
     delay(750);
   }
@@ -32,11 +35,11 @@ void backAndForth() {
 #line 26 "Relay.ard.py"
 void loop() {
   Serial.println(F("One way, then reverse"));
-  digitalWrite(ENABLE, HIGH);
+  digitalWrite(ENABLE, HIGH);  // enable on
   backAndForth();
-  digitalWrite(ENABLE, LOW);
+  digitalWrite(ENABLE, LOW);  // disable
   delay(3000);
   backAndForth();
-  digitalWrite(ENABLE, LOW);
+  digitalWrite(ENABLE, LOW);  // disable
   delay(3000);
 }

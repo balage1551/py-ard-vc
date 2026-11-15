@@ -4,8 +4,11 @@
 void setup();
 void loop();
 
-#line 4 "active.ard.py"
-const int buzzer = 12;
+#line 1 "active.ard.py"
+// Python port of examples-c/Lesson 6 Making Sounds/active/active.ino
+// Drives an active buzzer at two alternating frequencies.
+
+const int buzzer = 12;  // pin of the active buzzer
 
 #line 7 "active.ard.py"
 void setup() {
@@ -14,15 +17,15 @@ void setup() {
 
 void loop() {
   while (true) {
-#line 14 "active.ard.py"
+    // one frequency
     for (int i = 0; i < 80; i++) {
       digitalWrite(buzzer, HIGH);
       delay(1);
       digitalWrite(buzzer, LOW);
       delay(1);
     }
-
-#line 20 "active.ard.py"
+#line 19 "active.ard.py"
+    // another frequency
     for (int i = 0; i < 100; i++) {
       digitalWrite(buzzer, HIGH);
       delay(2);
