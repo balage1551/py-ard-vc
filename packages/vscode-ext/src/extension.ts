@@ -1,5 +1,7 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import * as vscode from "vscode";
-import { parse, sketchPathFor, type Diagnostic } from "@py-ard/transpiler";
+import { isSourceFile, lineFileFor, sketchPathFor, transpile, type Diagnostic } from "@py-ard/transpiler";
 
 let diagnostics: vscode.DiagnosticCollection;
 
@@ -8,25 +10,27 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(diagnostics);
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("pyArd.transpile", () => {
+    vscode.commands.registerCommand("pyArd.transpile", async () => {
       const editor = vscode.window.activeTextEditor;
-      if (!editor || editor.document.languageId !== "python") {
-        void vscode.window.showWarningMessage("py-ard: open a Python file first.");
+      if (!editor || !isPyArd(editor.document)) {
+        void vscode.window.showWarningMessage("py-ard: open a .ard.py file first.");
         return;
       }
-      const errors = check(editor.document);
-      if (errors > 0) {
-        void vscode.window.showErrorMessage(`py-ard: ${errors} syntax error(s) — see the Problems panel.`);
+      const target = transpileDocument(editor.document);
+      if (!target) {
+        void vscode.window.showErrorMessage("py-ard: the sketch has errors — see the Problems panel.");
         return;
       }
-      const target = sketchPathFor(editor.document.uri.fsPath);
-      void vscode.window.showInformationMessage(`py-ard: parsed OK. Emitter not implemented yet (target: ${target}).`);
+      const choice = await vscode.window.showInformationMessage(`py-ard: wrote ${path.basename(target)}`, "Open");
+      if (choice === "Open") {
+        await vscode.window.showTextDocument(vscode.Uri.file(target), { viewColumn: vscode.ViewColumn.Beside, preview: true });
+      }
     }),
 
     vscode.workspace.onDidSaveTextDocument((doc) => {
-      if (doc.languageId === "python") {
-        check(doc);
-      }
+      if (!isPyArd(doc)) return;
+      if (config().get<boolean>("transpileOnSave", false)) transpileDocument(doc);
+      else check(doc);
     }),
     vscode.workspace.onDidCloseTextDocument((doc) => diagnostics.delete(doc.uri)),
   );
@@ -34,11 +38,38 @@ export function activate(context: vscode.ExtensionContext): void {
 
 export function deactivate(): void {}
 
-/** Parses the document, publishes diagnostics, returns the number of errors. */
-function check(doc: vscode.TextDocument): number {
-  const { diagnostics: found } = parse(doc.getText());
+/** Only *.ard.py files are py-ard sources; ordinary Python files are left alone. */
+function isPyArd(doc: vscode.TextDocument): boolean {
+  return doc.uri.scheme === "file" && isSourceFile(doc.uri.fsPath);
+}
+
+function config(): vscode.WorkspaceConfiguration {
+  return vscode.workspace.getConfiguration("pyArd");
+}
+
+/** Transpiles and writes the .ino; returns its path, or undefined on errors. */
+function transpileDocument(doc: vscode.TextDocument): string | undefined {
+  const file = doc.uri.fsPath;
+  const result = transpile(doc.getText(), {
+    fileName: file,
+    lineFile: lineFileFor(file),
+    headerOverrides: config().get<Record<string, string>>("headerOverrides", {}),
+  });
+  publish(doc, result.diagnostics);
+  if (result.code === undefined) return undefined;
+  const target = sketchPathFor(file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, result.code);
+  return target;
+}
+
+/** Checks without writing anything. */
+function check(doc: vscode.TextDocument): void {
+  publish(doc, transpile(doc.getText(), { fileName: doc.uri.fsPath }).diagnostics);
+}
+
+function publish(doc: vscode.TextDocument, found: Diagnostic[]): void {
   diagnostics.set(doc.uri, found.map(toVsDiagnostic));
-  return found.filter((d) => d.severity === "error").length;
 }
 
 function toVsDiagnostic(d: Diagnostic): vscode.Diagnostic {

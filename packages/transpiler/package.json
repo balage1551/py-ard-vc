@@ -14,7 +14,9 @@
   "bin": {
     "py-ard": "dist/cli.js"
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "gen": "antlr-ng -Dlanguage=TypeScript -v -l false -o src/generated grammar/PySubsetLexer.g4 grammar/PySubsetParser.g4",
     "prebuild": "npm run gen",
@@ -22,7 +24,9 @@
     "typecheck": "npm run gen && tsc -p tsconfig.json --noEmit",
     "pretest": "npm run gen",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:update": "npm run gen && vitest run -u",
+    "test:compile": "npm run gen && vitest run --config vitest.compile.config.ts"
   },
   "dependencies": {
     "antlr4ng": "^3.0.16"

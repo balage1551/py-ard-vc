@@ -11,6 +11,12 @@ compile/upload with arduino-cli — all from VS Code. External Arduino libraries
 
 ## Tech decisions
 
+- **Source files are `*.ard.py`** (decided 2026-11-15). Still `.py`, so VS Code/Pylance treat them as Python
+  (highlighting, autocomplete, stubs), but the extension acts only on `*.ard.py` — ordinary Python files in the same
+  workspace are never checked or transpiled. Sketch name = file name without `.ard.py`. (A separate `.apy` extension
+  was rejected: it would lose Pylance.) Arduino API stubs for Pylance: a `__builtins__.pyi` at the workspace root makes
+  `pinMode`, `HIGH`, `Serial` known without imports.
+
 - **Language:** TypeScript everywhere (VS Code extensions are TS-native).
 - **Parser:** ANTLR4 with a **custom subset grammar** (not the full grammars-v4 Python3).
   Unsupported syntax fails at parse time with clean errors.
@@ -30,17 +36,17 @@ compile/upload with arduino-cli — all from VS Code. External Arduino libraries
 - **examples-py layout** mirrors `examples-c` 1:1, so lessons can be ported one by one and diffed side by side:
   ```
   examples-c/Lesson 5 Digital Inputs/Digital_Inputs/Digital_Inputs.ino    # original
-  examples-py/Lesson 5 Digital Inputs/Digital_Inputs/Digital_Inputs.py    # hand-written port
+  examples-py/Lesson 5 Digital Inputs/Digital_Inputs/Digital_Inputs.ard.py  # hand-written port
   examples-py/Lesson 5 Digital Inputs/Digital_Inputs/Digital_Inputs.ino   # transpiler output (committed)
   ```
-  The sketch folder already matches the file stem, so the generated `.ino` goes **next to the `.py`** and the folder
-  is directly a valid arduino-cli sketch (arduino-cli ignores `.py` files). Don't use names like `X.expected.ino`
+  The sketch folder already matches the file stem, so the generated `.ino` goes **next to the source** and the folder
+  is directly a valid arduino-cli sketch (arduino-cli ignores `.ard.py` files). Don't use names like `X.expected.ino`
   in a sketch folder — every `*.ino` there gets compiled.
-- **Tests:** vitest on the transpiler; golden-file tests: for every `examples-py/**/X/X.py`, transpile and compare with
+- **Tests:** vitest on the transpiler; golden-file tests: for every `examples-py/**/X/X.ard.py`, transpile and compare with
   the committed `X/X.ino` (snapshot style; `--update` rewrites them, review in git diff);
   integration test that runs `arduino-cli compile --fqbn arduino:avr:uno` on every `examples-py` sketch folder.
   The `examples-c` original is the behavioural reference (compare on hardware), not a textual one.
-- Extra hand-written examples that aren't kit lessons (e.g. `lcd_counter`) go under `examples-py/Extra/<Name>/<Name>.py`.
+- Extra hand-written examples that aren't kit lessons (e.g. `lcd_counter`) go under `examples-py/Extra/<Name>/<Name>.ard.py`.
 
 ## Transpiler design
 
@@ -76,7 +82,7 @@ Gotchas to handle/document: int division, negative `%`/`//` semantics differ, 16
 chained comparisons (`a < b < c`), string literal escaping.
 
 ### Source mapping
-Emit `#line N "path/to/file.py"` before each statement so gcc errors report Python lines.
+Emit `#line N "path/to/file.ard.py"` before each statement so gcc errors report Python lines.
 **Use forward slashes in the path** (backslashes are escape sequences in a C string literal) — critical on Windows.
 **Verified:** arduino-cli keeps user `#line` directives; gcc reports `C:/…/file.py:9:3: error: …` (paths with spaces OK).
 The column is the C++ column, not the Python one — map the line only, or emit code so columns line up.
@@ -91,9 +97,9 @@ Compiler-output regex must cope with Windows drive letters: `^(.+?):(\d+):(\d+):
 
 ## VS Code extension features (in priority order)
 1. **Transpile** command + optional on-save. Output rule (sketch folder must match file name):
-   if the `.py` already sits in a folder named like its stem (`X/X.py`, the `examples-py` layout) → `X/X.ino` beside it;
-   otherwise `foo.py` → `foo/foo.ino`.
-2. **Diagnostics**: ANTLR syntax errors + semantic errors → `vscode.Diagnostic` squiggles in the `.py` file.
+   if the source already sits in a folder named like the sketch (`X/X.ard.py`, the `examples-py` layout) → `X/X.ino`
+   beside it; otherwise `foo.ard.py` → `foo/foo.ino`. The extension only acts on `*.ard.py` files.
+2. **Diagnostics**: ANTLR syntax errors + semantic errors → `vscode.Diagnostic` squiggles in the `.ard.py` file.
 3. **arduino-cli integration**:
    - `arduino-cli compile --fqbn <fqbn> <dir>`; parse gcc output (`file.py:line:col: error:`) → diagnostics.
    - `arduino-cli upload -p <port> --fqbn <fqbn> <dir>`.
@@ -110,13 +116,13 @@ Compiler-output regex must cope with Windows drive letters: `^(.+?):(\d+):(\d+):
 |---|---|
 | Monorepo scaffold, subset grammar + INDENT/DEDENT lexer | 1–2 days |
 | AST, type inference, C++ emitter, golden tests | 1–1.5 weeks |
-| CLI (`py-ard foo.py`) | ½ day |
+| CLI (`py-ard foo.ard.py`) | ½ day |
 | Extension: command + diagnostics | 2–3 days |
 | arduino-cli compile/upload/board picker + `#line` mapping | 2–4 days |
 | `arduino.pyi` stubs | 1 day |
 
-First vertical slice to aim for: `examples-py/Lesson 5 Digital Inputs/Digital_Inputs/Digital_Inputs.py` (already written)
-→ `.ino` that compiles and behaves like the original on the UNO; then `examples-py/Extra/lcd_counter/lcd_counter.py`
+First vertical slice to aim for: `examples-py/Lesson 5 Digital Inputs/Digital_Inputs/Digital_Inputs.ard.py` (already written)
+→ `.ino` that compiles and behaves like the original on the UNO; then `examples-py/Extra/lcd_counter/lcd_counter.ard.py`
 (library pass-through) and `Lesson 22 LCD Display`.
 
 ## Reference example
@@ -224,3 +230,35 @@ Notes:
   Toolchain: TypeScript 7.0 builds cleanly, antlr-ng generates without warnings.
 - Next: AST builder + semantic checks + C++ emitter (first target: Lesson 5 Digital Inputs), golden tests,
   friendlier syntax messages (ANTLR's `mismatched input '\n' expecting {'->', ':'}`; one missing `:` currently yields 3 errors).
+- 2026-11-15 — **Emitter, first vertical slice done.** Pipeline: `parse()` → `buildModule()` (own AST, `src/ast.ts`) →
+  `emitModule()` (analysis + C++ in one class, `src/emit.ts`) → `transpile()`. CLI writes `X/X.ino`; the extension's
+  command writes it too (and `pyArd.transpileOnSave`). Lesson 5 transpiles, compiles (938 B vs 948 B for the original C++)
+  and was **uploaded to the UNO**; `Extra/lcd_counter` and `Extra/features` (most of the subset) compile with
+  `--warnings all` and no warnings in generated code. 76 unit/golden tests + 3 arduino-cli compile tests.
+
+### Emitter decisions (as implemented)
+- Output order: header comment, `#include <Arduino.h>`, library includes, **prototypes for all functions**, then
+  globals (source order), then functions (source order). Comments in the .py are not carried over (yet).
+- `#line` paths are **relative to the sketch folder** (`"X.ard.py"`, or `"../foo.ard.py"` for a loose file) — machine-independent
+  golden files; the extension resolves them against the sketch folder. A `#line` is only emitted where the C++ line
+  count drifts from the Python line.
+- Globals: never reassigned + literal initialiser → `const` (incl. arrays `const int pins[] = {…}` and `const String`).
+  Reassigned = assigned in a function under `global`, or element-assigned (`buf[i] = …`).
+- Locals: declared at the first assignment if that is at function-body level; otherwise **hoisted** to the top of
+  the function with the type of the first assignment (dry-run inference); for-loop-only variables live in the `for` header.
+- Integer literals get `L` / `UL` when they don't fit a 16-bit `int`; `2 ** 10` is constant-folded, other `**` → `pow()` (float).
+- `/` is always float division (`(float)a / b`), `//` on ints → C `/` (truncates toward zero: differs from Python for
+  negative operands), `%` on floats → `fmod`, `//` on floats → `floor`.
+- Strings are Arduino `String`; `"a" + x` becomes `String("a") + x` (never pointer arithmetic); f-strings → concatenation
+  (format specs not supported yet); `if s:` → `s.length() > 0`.
+- `print(…, sep=, end=)` → `Serial.print`/`println`, literal strings wrapped in `F()` (kept in flash). `Serial.begin()` is up to the user.
+- Return types without annotation are inferred; C++11 (avr-gcc `-std=gnu++11`) can't deduce `auto` return types, so an
+  uninferable one is an error asking for `-> T`.
+- Unknown names/calls/methods pass through verbatim (types: a small table for `millis`, `analogRead`, …; else `auto`).
+- Environment: the standalone arduino-cli now uses the IDE's built-in libraries
+  (`directories.builtin.libraries = %LOCALAPPDATA%\Arduino15\libraries`; Servo lives there, the IDE removed the user copy).
+
+### Next
+- Friendlier syntax error messages; carry `#` comments into the C++; map arduino-cli compile errors back to the .ard.py
+  (extension compile/upload commands, board/port picker); `arduino.pyi` stubs; port more lessons to `examples-py`.
+- 2026-11-15 — Source extension changed to **`.ard.py`**; extension, CLI, tests and examples updated (78 tests + 3 compile tests pass).

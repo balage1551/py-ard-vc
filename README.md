@@ -1,6 +1,6 @@
 # py-ard
 
-Write Arduino sketches in a small Python subset, transpile them to `.ino`, compile/upload with arduino-cli — from VS Code.
+Write Arduino sketches in a small Python subset (`*.ard.py` files), transpile them to `.ino`, compile/upload with arduino-cli — from VS Code.
 Design and decisions: [py-ard-PLAN.md](py-ard-PLAN.md).
 
 ## Layout
@@ -9,7 +9,7 @@ Design and decisions: [py-ard-PLAN.md](py-ard-PLAN.md).
 packages/transpiler/   pure TS: ANTLR grammar (grammar/*.g4), lexer base, parser API, CLI — no vscode imports
 packages/vscode-ext/   VS Code extension (bundled with esbuild)
 examples-c/            original Elegoo kit lessons (C++ reference)
-examples-py/           Python ports, same folder tree as examples-c
+examples-py/           Python ports (X/X.ard.py → X/X.ino), same folder tree as examples-c
 libs/                  library zips from the kit
 ```
 
@@ -23,10 +23,12 @@ libs/                  library zips from the kit
 ```
 npm install          # once
 npm run build        # antlr-ng generates the parser, then tsc (transpiler) + esbuild (extension)
-npm test             # vitest (transpiler)
+npm test             # vitest: unit + golden tests (transpiler)
+npm run test:update -w @py-ard/transpiler   # regenerate examples-py/**/X.ino after an intended change
+npm run test:compile -w @py-ard/transpiler  # compile every examples-py sketch with arduino-cli
 npm run typecheck
 npm run package      # builds packages/vscode-ext/py-ard-vscode-<version>.vsix
-node packages/transpiler/dist/cli.js <file.py>
+node packages/transpiler/dist/cli.js <file.ard.py>   # writes X/X.ino (--stdout, --check, --no-line)
 ```
 
 The generated parser (`packages/transpiler/src/generated/`) is not committed; `build`, `test` and `typecheck` regenerate it.

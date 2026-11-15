@@ -12,7 +12,8 @@
   "categories": ["Programming Languages", "Other"],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onLanguage:python"
+    "onLanguage:python",
+    "workspaceContains:**/*.ard.py"
   ],
   "contributes": {
     "commands": [
@@ -24,7 +25,7 @@
     ],
     "menus": {
       "commandPalette": [
-        { "command": "pyArd.transpile", "when": "editorLangId == python" }
+        { "command": "pyArd.transpile", "when": "resourceFilename =~ /\\.ard\\.py$/" }
       ]
     },
     "configuration": {
@@ -54,7 +55,7 @@
         "pyArd.transpileOnSave": {
           "type": "boolean",
           "default": false,
-          "description": "Transpile automatically when a .py file is saved."
+          "description": "Transpile automatically when a .ard.py file is saved."
         }
       }
     }

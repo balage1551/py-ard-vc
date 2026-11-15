@@ -1,9 +1,8 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/index.js";
-
-const repoRoot = path.resolve(import.meta.dirname, "../../..");
+import { examplesPy, repoRoot } from "./examples.js";
 
 function errorsOf(source: string): string[] {
   return parse(source).diagnostics.map((d) => `${d.line}:${d.column} ${d.message}`);
@@ -94,7 +93,7 @@ describe("parse: rejected syntax", () => {
 
 describe("parse: examples-py", () => {
   const dir = path.join(repoRoot, "examples-py");
-  const files = walk(dir).filter((f) => f.endsWith(".py"));
+  const files = examplesPy();
 
   it("has at least one example", () => {
     expect(files.length).toBeGreaterThan(0);
@@ -107,9 +106,3 @@ describe("parse: examples-py", () => {
   }
 });
 
-function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const full = path.join(dir, name);
-    return statSync(full).isDirectory() ? walk(full) : [full];
-  });
-}
