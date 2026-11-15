@@ -3,3 +3,4 @@
 !stubs/*.pyi
 !package.json
 !README.md
+!CHANGELOG.md

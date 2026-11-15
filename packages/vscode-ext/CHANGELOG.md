@@ -1,0 +1,31 @@
+# Changelog
+
+## 0.1.0 — 2026-11-15
+
+First version.
+
+**Transpiler (Python subset → Arduino C++)**
+
+- `*.ard.py` sketches with `setup()` / `loop()`, functions, globals, `if`/`elif`/`else`, `while`, `for … in range()`
+  and over lists, `break`/`continue`, `global`.
+- Types inferred from literals and annotations (`int`, `float`, `bool`, `str`, `byte`, `ulong`, `uint`,
+  `volatile[T]`, `list[T]`); constants become `const`.
+- Python semantics kept: `/` is true division, `//` and `%` floor, `**` → `pow`, chained comparisons, string `+`,
+  f-strings (with `.Nf`, `d`, `x`, `b`, `o` specs), `ord`/`chr`, type-name casts (`byte(x)`).
+- `print()` → `Serial.print`/`println` with `F()` strings; `Serial.begin()` added automatically when missing.
+- Arduino libraries used as they are: `from Servo import Servo` → `#include <Servo.h>`; `byref(x)` for C++
+  out-parameters; nested library types (`MFRC522.MIFARE_Key`).
+- `#` comments carried into the `.ino`; `#line` directives map compiler errors back to the Python line.
+- Readable errors for syntax mistakes, unsupported Python (class, try, dict, …) and common slips such as a
+  missing `global`.
+
+**VS Code extension**
+
+- Compile, Upload and Serial Monitor through arduino-cli; board and port pickers in the status bar.
+- Errors shown while typing; compiler errors on the `.ard.py` line.
+- Library installation: Library Manager search, ZIP files, a folder of ZIPs, and "Find Library for Foo.h"
+  after a missing-header error.
+- Pylance stubs for the Arduino API and for every installed library (generated from the C++ headers), so
+  completion and type checks work in `.ard.py` files.
+
+All 31 Elegoo kit lesson sketches are ported (`examples-py`) and compile; Lesson 5 is verified on an UNO.

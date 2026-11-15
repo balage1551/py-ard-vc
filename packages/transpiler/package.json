@@ -1,6 +1,6 @@
 {
   "name": "@py-ard/transpiler",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Python-subset to Arduino C++ transpiler (no vscode dependency)",
   "type": "module",
   "main": "dist/index.js",

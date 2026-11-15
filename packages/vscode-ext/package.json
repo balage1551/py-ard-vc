@@ -2,7 +2,7 @@
   "name": "py-ard-vscode",
   "displayName": "py-ard: Python for Arduino",
   "description": "Write Arduino sketches in a Python subset; transpile to .ino and compile/upload with arduino-cli.",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "py-ard",
   "private": true,
   "license": "UNLICENSED",
