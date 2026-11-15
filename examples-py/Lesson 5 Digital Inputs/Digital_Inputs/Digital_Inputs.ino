@@ -10,20 +10,26 @@ const int buttonApin = 9;
 const int buttonBpin = 8;
 
 const byte leds = 0;
+bool state = false;
 
 void setup() {
+  Serial.begin(9600);
   pinMode(ledPin, OUTPUT);
   pinMode(buttonApin, INPUT_PULLUP);
   pinMode(buttonBpin, INPUT_PULLUP);
+  Serial.println(F("Set up complete."));
 }
 
-#line 15 "Digital_Inputs.ard.py"
-void loop() {
-  if (digitalRead(buttonApin) == LOW) {
-    digitalWrite(ledPin, HIGH);
-  }
 #line 18 "Digital_Inputs.ard.py"
-  if (digitalRead(buttonBpin) == LOW) {
+void loop() {
+#line 20 "Digital_Inputs.ard.py"
+  if (digitalRead(buttonApin) == LOW && !state) {
+    digitalWrite(ledPin, HIGH);
+    state = true;
+    Serial.println(F("Turned on"));
+  } else if (digitalRead(buttonBpin) == LOW && state) {
     digitalWrite(ledPin, LOW);
+    state = false;
+    Serial.println(F("Turned off"));
   }
 }

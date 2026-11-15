@@ -391,6 +391,7 @@ class Emitter {
         }
       }
     });
+    const reported = new Set<string>();
     for (const [name, info] of seen) {
       const first = info.first;
       this.checkDeclName(name, first.kind === "For" ? first.targetLoc : first.loc);
@@ -398,6 +399,7 @@ class Emitter {
         const hint = this.globals.has(name) ? `; to change the global, add 'global ${name}' at the start of the function` : "";
         this.error(first.loc, `'${name}' is assigned with ${first.op} before it has a value${hint}`);
         state.locals.set(name, { type: AUTO, declared: false, forOnly: false });
+        reported.add(name);
         continue;
       }
       const local: LocalVar = { type: AUTO, declared: false, forOnly: info.forOnly };
@@ -412,6 +414,68 @@ class Emitter {
       }
       state.locals.set(name, local);
     }
+    this.checkReadBeforeAssignment(state, reported);
+  }
+
+  /**
+   * Python raises UnboundLocalError when a local is read before it is assigned — typically a
+   * forgotten `global`. Report the first such read (in evaluation order) of every local.
+   */
+  private checkReadBeforeAssignment(state: FnState, reported: Set<string>): void {
+    const assigned = new Set<string>();
+    const read = (e: Expr | undefined): void => {
+      walkExprNames(e, (n) => {
+        if (!state.locals.has(n.id) || assigned.has(n.id) || reported.has(n.id)) return;
+        reported.add(n.id);
+        const hint = this.globals.has(n.id)
+          ? `; to use the global '${n.id}', add 'global ${n.id}' at the start of ${state.info.name}()`
+          : "";
+        this.error(n.loc, `'${n.id}' is used before it is assigned in ${state.info.name}()${hint}`);
+      });
+    };
+    const assign = (target: Expr): void => {
+      if (target.kind === "Name") assigned.add(target.id);
+      else read(target);
+    };
+    const visit = (stmts: Stmt[]): void => {
+      for (const s of stmts) {
+        switch (s.kind) {
+          case "Assign":
+            read(s.value);
+            assign(s.target);
+            break;
+          case "AnnAssign":
+            read(s.value);
+            if (s.value) assigned.add(s.target);
+            break;
+          case "AugAssign":
+            read(s.target);
+            read(s.value);
+            break;
+          case "ExprStmt":
+            read(s.expr);
+            break;
+          case "Return":
+            read(s.value);
+            break;
+          case "If":
+            read(s.test);
+            visit(s.body);
+            visit(s.orelse);
+            break;
+          case "While":
+            read(s.test);
+            visit(s.body);
+            break;
+          case "For":
+            read(s.iter);
+            assigned.add(s.target);
+            visit(s.body);
+            break;
+        }
+      }
+    };
+    visit(state.info.def.body);
   }
 
   private emitHoisted(): void {
@@ -985,6 +1049,42 @@ function walkStmts(stmts: Stmt[], visit: (s: Stmt, depth: number) => void, depth
     } else if (s.kind === "While" || s.kind === "For") {
       walkStmts(s.body, visit, depth + 1);
     }
+  }
+}
+
+/** Visits every Name read in an expression, in evaluation order. */
+function walkExprNames(e: Expr | undefined, visit: (n: Expr & { kind: "Name" }) => void): void {
+  if (!e) return;
+  switch (e.kind) {
+    case "Name":
+      return visit(e);
+    case "List":
+      return e.elts.forEach((x) => walkExprNames(x, visit));
+    case "FString":
+      return e.parts.forEach((p) => p.kind === "expr" && walkExprNames(p.expr, visit));
+    case "Unary":
+      return walkExprNames(e.operand, visit);
+    case "Binary":
+    case "BoolOp":
+      walkExprNames(e.left, visit);
+      return walkExprNames(e.right, visit);
+    case "Compare":
+      return e.operands.forEach((x) => walkExprNames(x, visit));
+    case "IfExp":
+      walkExprNames(e.test, visit);
+      walkExprNames(e.body, visit);
+      return walkExprNames(e.orelse, visit);
+    case "Call":
+      walkExprNames(e.func, visit);
+      e.args.forEach((x) => walkExprNames(x, visit));
+      return e.keywords.forEach((k) => walkExprNames(k.value, visit));
+    case "Attribute":
+      return walkExprNames(e.value, visit);
+    case "Subscript":
+      walkExprNames(e.value, visit);
+      return walkExprNames(e.index, visit);
+    default:
+      return;
   }
 }
 

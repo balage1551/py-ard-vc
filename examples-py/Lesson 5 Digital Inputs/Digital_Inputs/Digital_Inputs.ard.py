@@ -6,14 +6,23 @@ buttonApin = 9
 buttonBpin = 8
 
 leds: byte = 0
+state: bool = False
 
 def setup():
+    Serial.begin(9600)
     pinMode(ledPin, OUTPUT)
     pinMode(buttonApin, INPUT_PULLUP)
     pinMode(buttonBpin, INPUT_PULLUP)
+    print("Set up complete.")
 
 def loop():
-    if digitalRead(buttonApin) == LOW:
+    global state
+    if digitalRead(buttonApin) == LOW and not state:
         digitalWrite(ledPin, HIGH)
-    if digitalRead(buttonBpin) == LOW:
+        state = True
+        print("Turned on")
+    elif digitalRead(buttonBpin) == LOW and state:
         digitalWrite(ledPin, LOW)
+        state = False
+        print("Turned off")
+

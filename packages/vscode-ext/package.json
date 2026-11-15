@@ -9,7 +9,10 @@
   "engines": {
     "vscode": "^1.109.0"
   },
-  "categories": ["Programming Languages", "Other"],
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
   "main": "./dist/extension.js",
   "activationEvents": [
     "onLanguage:python",
@@ -20,12 +23,53 @@
       {
         "command": "pyArd.transpile",
         "title": "Transpile to Arduino Sketch",
+        "category": "py-ard",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "pyArd.compile",
+        "title": "Compile Sketch",
+        "category": "py-ard",
+        "icon": "$(check)"
+      },
+      {
+        "command": "pyArd.upload",
+        "title": "Upload Sketch",
+        "category": "py-ard",
+        "icon": "$(arrow-right)"
+      },
+      {
+        "command": "pyArd.monitor",
+        "title": "Open Serial Monitor",
+        "category": "py-ard",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "pyArd.selectBoard",
+        "title": "Select Board",
+        "category": "py-ard"
+      },
+      {
+        "command": "pyArd.selectPort",
+        "title": "Select Port",
+        "category": "py-ard"
+      },
+      {
+        "command": "pyArd.addStubs",
+        "title": "Add Arduino API Stubs for Pylance",
         "category": "py-ard"
       }
     ],
     "menus": {
       "commandPalette": [
-        { "command": "pyArd.transpile", "when": "resourceFilename =~ /\\.ard\\.py$/" }
+        { "command": "pyArd.transpile", "when": "resourceFilename =~ /\\.ard\\.py$/" },
+        { "command": "pyArd.compile", "when": "resourceFilename =~ /\\.ard\\.py$/" },
+        { "command": "pyArd.upload", "when": "resourceFilename =~ /\\.ard\\.py$/" }
+      ],
+      "editor/title": [
+        { "command": "pyArd.compile", "when": "resourceFilename =~ /\\.ard\\.py$/", "group": "navigation@1" },
+        { "command": "pyArd.upload", "when": "resourceFilename =~ /\\.ard\\.py$/", "group": "navigation@2" },
+        { "command": "pyArd.monitor", "when": "resourceFilename =~ /\\.ard\\.py$/", "group": "navigation@3" }
       ]
     },
     "configuration": {
@@ -34,22 +78,35 @@
         "pyArd.arduinoCliPath": {
           "type": "string",
           "default": "arduino-cli",
-          "description": "Path to arduino-cli.exe; leave as arduino-cli if it is on PATH."
+          "description": "Path to arduino-cli. With the default, PATH and the usual install locations (e.g. C:\\Program Files\\Arduino CLI) are searched."
         },
         "pyArd.fqbn": {
           "type": "string",
           "default": "arduino:avr:uno",
-          "description": "Fully qualified board name."
+          "description": "Fully qualified board name (use 'py-ard: Select Board')."
         },
         "pyArd.port": {
           "type": "string",
           "default": "",
-          "description": "Upload port (e.g. COM3). Empty = pick from 'arduino-cli board list'."
+          "description": "Upload / monitor port, e.g. COM3 (use 'py-ard: Select Port'). Empty = ask."
+        },
+        "pyArd.monitorBaudRate": {
+          "type": "number",
+          "default": 9600,
+          "description": "Baud rate of the serial monitor; must match Serial.begin() in the sketch."
+        },
+        "pyArd.compileWarnings": {
+          "type": "string",
+          "enum": ["none", "default", "more", "all"],
+          "default": "default",
+          "description": "Compiler warning level (arduino-cli --warnings)."
         },
         "pyArd.headerOverrides": {
           "type": "object",
           "default": {},
-          "additionalProperties": { "type": "string" },
+          "additionalProperties": {
+            "type": "string"
+          },
           "description": "Python module name -> C++ header, for libraries whose header differs from the module name."
         },
         "pyArd.transpileOnSave": {
@@ -61,9 +118,11 @@
     }
   },
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --platform=node --target=node22 --format=cjs --external:vscode --sourcemap --outfile=dist/extension.js",
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --skip-license"
+    "test": "vitest run",
+    "package": "node esbuild.mjs --production && vsce package --no-dependencies --allow-missing-repository --skip-license"
   },
   "dependencies": {
     "@py-ard/transpiler": "*"
@@ -73,6 +132,7 @@
     "@types/vscode": "~1.109.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
   }
 }

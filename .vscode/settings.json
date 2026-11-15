@@ -1,5 +1,7 @@
 {
   "files.eol": "\n",
   "search.exclude": { "**/src/generated": true, "**/dist": true },
-  "antlr4.generation": { "mode": "none" }
+  "antlr4.generation": { "mode": "none" },
+  // Arduino libraries (LiquidCrystal, Servo, ...) are C++ only; Pylance cannot resolve their imports.
+  "python.analysis.diagnosticSeverityOverrides": { "reportMissingImports": "none" }
 }

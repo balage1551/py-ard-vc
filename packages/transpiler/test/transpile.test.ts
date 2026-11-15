@@ -74,9 +74,11 @@ describe("globals", () => {
   });
 
   it("uses annotations, volatile and literal suffixes", () => {
-    const code = cpp(`a: byte = 0\nt: "unsigned long" = 0\nv: volatile[int] = 0\nbig = 70000\nhuge = 3000000000\nf = 1.\n${MAIN}`);
+    const code = cpp(`a: byte = 0\nt: "unsigned long" = 0\nu: ulong = 0\nw: uint = 0\nv: volatile[int] = 0\nbig = 70000\nhuge = 3000000000\nf = 1.\n${MAIN}`);
     expect(code).toContain("const byte a = 0;");
     expect(code).toContain("const unsigned long t = 0;");
+    expect(code).toContain("const unsigned long u = 0;");
+    expect(code).toContain("const unsigned int w = 0;");
     expect(code).toContain("volatile int v = 0;");
     expect(code).toContain("const long big = 70000L;");
     expect(code).toContain("const unsigned long huge = 3000000000UL;");
@@ -241,6 +243,23 @@ describe("errors", () => {
       else expect(errs.some((e) => re.test(e)), errs.join("\n")).toBe(true);
     });
   }
+
+  it("reports a forgotten 'global' (read before assignment, like Python's UnboundLocalError)", () => {
+    const src = `state: bool = False\ndef setup():\n    pass\n\ndef loop():\n    if digitalRead(9) == LOW and not state:\n        state = True\n`;
+    expect(errors(src)).toEqual([
+      "6: 'state' is used before it is assigned in loop(); to use the global 'state', add 'global state' at the start of loop()",
+    ]);
+    expect(errors(src.replace("def loop():\n", "def loop():\n    global state\n"))).toEqual([]);
+  });
+
+  it("reports a local read before assignment without a global of that name", () => {
+    expect(errors(`${MAIN}def f():\n    print(n)\n    n = 1\n`)).toEqual(["7: 'n' is used before it is assigned in f()"]);
+  });
+
+  it("accepts locals assigned before they are read, also across blocks and loops", () => {
+    const ok = `${MAIN}def f(c: bool):\n    if c:\n        v = 1\n    else:\n        v = 2\n    print(v)\n    for i in range(3):\n        total = i\n        print(total, i)\n    x = 0\n    x = x + 1\n`;
+    expect(errors(ok)).toEqual([]);
+  });
 
   it("reports semantic errors with their Python line", () => {
     expect(errors(`${MAIN}\ndef f(x):\n    pass\n`)).toEqual(["7: parameter 'x' needs a type annotation, e.g. x: int"]);

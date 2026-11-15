@@ -87,6 +87,8 @@ const NAMED: Record<string, string> = {
   String: "String",
   byte: "byte",
   long: "long",
+  ulong: "unsigned long",
+  uint: "unsigned int",
   char: "char",
   word: "word",
   double: "double",

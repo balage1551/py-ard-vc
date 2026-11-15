@@ -23,7 +23,8 @@ libs/                  library zips from the kit
 ```
 npm install          # once
 npm run build        # antlr-ng generates the parser, then tsc (transpiler) + esbuild (extension)
-npm test             # vitest: unit + golden tests (transpiler)
+npm run watch        # rebuild the extension bundle (incl. transpiler sources) on every change
+npm test             # vitest: transpiler unit + golden tests, extension helper tests
 npm run test:update -w @py-ard/transpiler   # regenerate examples-py/**/X.ino after an intended change
 npm run test:compile -w @py-ard/transpiler  # compile every examples-py sketch with arduino-cli
 npm run typecheck
@@ -33,5 +34,25 @@ node packages/transpiler/dist/cli.js <file.ard.py>   # writes X/X.ino (--stdout,
 
 The generated parser (`packages/transpiler/src/generated/`) is not committed; `build`, `test` and `typecheck` regenerate it.
 
-Debug the extension: open this folder in VS Code and press F5 ("Run Extension"); it opens `examples-py` in a
-development host. Command palette → "py-ard: Transpile to Arduino Sketch".
+## Developing the extension
+
+Open this folder in VS Code and press **F5** ("Run Extension"). It starts the `watch` task and opens `examples-py`
+in an Extension Development Host. After editing code: wait for the watch build (a second), then in the host window
+run **Developer: Reload Window**. Restart with **Ctrl+Shift+F5** instead when `packages/vscode-ext/package.json`
+changed, or after editing the grammar (`npm run gen` regenerates the parser).
+
+## Using the extension
+
+In a `*.ard.py` file:
+
+- Editor title buttons: **✓ Compile**, **→ Upload**, **plug: Serial Monitor** (also in the command palette under "py-ard:").
+- Status bar: board (`arduino:avr:uno`) and port (`COM3`); click to change. Port selection lists what
+  `arduino-cli board list` finds, recognised boards first; settings are stored in the workspace.
+- Compile transpiles, writes `X/X.ino`, runs `arduino-cli compile`; compiler errors appear on the `.ard.py` line
+  they come from (via `#line`). A missing library (`Foo.h: No such file`) gets an "Install Foo" button.
+- Upload compiles first, closes a serial monitor opened by the extension (it would lock the port) and reopens it afterwards.
+- Serial monitor: `arduino-cli monitor` in a terminal; baud rate from `pyArd.monitorBaudRate` (default 9600).
+- **py-ard: Add Arduino API Stubs for Pylance** puts `__builtins__.pyi` into the workspace root so Pylance knows
+  `pinMode`, `HIGH`, `Serial`, `byte`, `volatile[...]` … without imports (offered once when a `.ard.py` opens).
+- Settings: `pyArd.arduinoCliPath` (default searches PATH and `C:\Program Files\Arduino CLI`), `pyArd.fqbn`, `pyArd.port`,
+  `pyArd.monitorBaudRate`, `pyArd.compileWarnings`, `pyArd.headerOverrides`, `pyArd.transpileOnSave`.

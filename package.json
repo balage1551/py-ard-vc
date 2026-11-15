@@ -14,8 +14,9 @@
     "gen": "npm run gen -w @py-ard/transpiler",
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm test -w @py-ard/transpiler",
-    "package": "npm run package -w py-ard-vscode"
+    "test": "npm test --workspaces",
+    "package": "npm run package -w py-ard-vscode",
+    "watch": "npm run gen && npm run watch -w py-ard-vscode"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,

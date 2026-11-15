@@ -1,4 +1,5 @@
 **
 !dist/extension.js
+!stubs/__builtins__.pyi
 !package.json
 !README.md

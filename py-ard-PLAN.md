@@ -262,3 +262,15 @@ Notes:
 - Friendlier syntax error messages; carry `#` comments into the C++; map arduino-cli compile errors back to the .ard.py
   (extension compile/upload commands, board/port picker); `arduino.pyi` stubs; port more lessons to `examples-py`.
 - 2026-11-15 — Source extension changed to **`.ard.py`**; extension, CLI, tests and examples updated (78 tests + 3 compile tests pass).
+- 2026-11-15 — **Extension: arduino-cli integration done** (plan features 1–4). Commands Compile / Upload / Serial Monitor /
+  Select Board / Select Port / Add Arduino API Stubs; editor-title buttons and status-bar board+port items for `*.ard.py`.
+  Compiler output is parsed (`src/arduino.ts`, unit-tested) and mapped back to the `.ard.py` line via the relative `#line`
+  paths (gcc's column refers to C++, so the whole Python line is marked). Missing headers → "Install <Lib>"
+  (`arduino-cli lib install`). Upload closes/reopens the extension's own serial monitor (port lock). arduino-cli is found
+  on PATH or at `C:\Program Files\Arduino CLI` even when VS Code's PATH is stale. Build output goes to the extension's
+  global storage (`--build-path`), not the sketch folder. Pylance stubs: `stubs/__builtins__.pyi` copied to the workspace
+  root on request; optional `reportMissingImports: none` for C++-only library imports. Dev loop: F5 runs an esbuild
+  watch that bundles the transpiler from source. Verified end to end against the real arduino-cli: a gcc error lands on
+  the right `.ard.py` line; compile → upload of Lesson 5 to the UNO on COM3 succeeded.
+- Next: friendlier syntax messages; carry `#` comments into the C++; f-string format specs; port more Elegoo lessons
+  (each one shakes out missing subset features); library stubs for Pylance (LiquidCrystal, Servo…); test in Arduino IDE 2.x.

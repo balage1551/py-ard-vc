@@ -1,0 +1,7 @@
+{
+  // Arduino libraries (LiquidCrystal, Servo, ...) are C++ only; Pylance cannot resolve their imports.
+  "python.analysis.diagnosticSeverityOverrides": {
+    "reportMissingImports": "none"
+  },
+  "pyArd.port": "COM3"
+}
