@@ -39,8 +39,35 @@ In a `*.ard.py` file:
 
 ## Settings
 
-`pyArd.arduinoCliPath`, `pyArd.fqbn`, `pyArd.port`, `pyArd.monitorBaudRate`, `pyArd.compileWarnings`,
-`pyArd.headerOverrides`, `pyArd.transpileOnSave`.
+Path settings accept `~`, `${userHome}`, `${workspaceFolder}` and `${env:NAME}`; relative paths are relative to
+the workspace folder. In a multi-root workspace the settings can differ per folder.
+
+| Setting | Default | |
+|---|---|---|
+| `pyArd.fqbn` | `arduino:avr:uno` | Board (status bar / **Select Board**). |
+| `pyArd.port` | | Upload and monitor port; empty = ask. |
+| `pyArd.monitorBaudRate` | `9600` | Serial monitor speed, also used for the automatic `Serial.begin()`. |
+| `pyArd.monitorExtraArgs` | `[]` | Extra `arduino-cli monitor` arguments, e.g. `["-c", "dtr=off"]`. |
+| `pyArd.arduinoCliPath` | `arduino-cli` | Command name (searched on PATH and the usual install folders) or path. |
+| `pyArd.arduinoCliConfigFile` | | `--config-file` for every arduino-cli call: portable setups, another sketchbook, extra board URLs. |
+| `pyArd.compileWarnings` | `default` | `none`, `default`, `more`, `all`. |
+| `pyArd.compileExtraArgs` | `[]` | e.g. `["--verbose"]`, `["--build-property", "build.extra_flags=-DDEBUG"]`. |
+| `pyArd.uploadExtraArgs` | `[]` | e.g. `["--verify"]`, `["--programmer", "usbasp"]`. |
+| `pyArd.libraryPaths` | `[]` | Extra library folders (`--libraries`), also used for the stubs. |
+| `pyArd.buildPath` | | Build output folder; empty = the extension's storage. |
+| `pyArd.checkWhileTyping` | `true` | Otherwise errors are checked on open and save. |
+| `pyArd.transpileOnSave` | `false` | Write the `.ino` on every save. |
+| `pyArd.autoSerialBegin` | `true` | Add `Serial.begin()` when `print()` is used without it. |
+| `pyArd.keepComments` | `true` | `#` comments → `//` comments in the `.ino`. |
+| `pyArd.lineDirectives` | `true` | `#line` directives, so compiler errors point at the Python line. |
+| `pyArd.headerOverrides` | `{}` | Module → header, for libraries whose header has another name. |
+| `pyArd.offerStubs` | `true` | Offer the Pylance stubs when a `.ard.py` is opened in a folder without them. |
+| `pyArd.stubsPath` | `typings` | Folder of the generated `.pyi` files (`__builtins__.pyi` stays in the folder root). |
+| `pyArd.configurePylance` | `true` | Let **Add Stubs** set `python.analysis.stubPath` and silence `reportMissingModuleSource`. |
+
+In Restricted Mode (untrusted folders) the settings that name programs, files or folders
+(`arduinoCliPath`, `arduinoCliConfigFile`, `*ExtraArgs`, `libraryPaths`, `buildPath`) are only read from the user
+settings, so a downloaded project cannot make py-ard run a different program.
 
 ## Limits
 

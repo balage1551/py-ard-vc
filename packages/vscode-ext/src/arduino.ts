@@ -15,9 +15,9 @@ const DEFAULT_LOCATIONS = [
 ];
 
 /**
- * Resolves the arduino-cli executable. An explicit path in the setting wins; for the default
- * ("arduino-cli") PATH is searched, then the usual install locations — VS Code may have been started
- * before arduino-cli was installed, so its PATH can be stale.
+ * Resolves the arduino-cli executable. A path in the setting (already expanded) is used as it is; a
+ * command name is searched on PATH, and for the default ("arduino-cli") also in the usual install
+ * locations — VS Code may have been started before arduino-cli was installed, so its PATH can be stale.
  */
 export function findArduinoCli(
   setting: string,
@@ -25,9 +25,15 @@ export function findArduinoCli(
   exists: (p: string) => boolean = fs.existsSync,
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
-  const configured = setting.trim();
-  if (configured && configured !== "arduino-cli") return exists(configured) ? configured : undefined;
-  const exe = platform === "win32" ? "arduino-cli.exe" : "arduino-cli";
+  const configured = setting.trim() || "arduino-cli";
+  const win = platform === "win32";
+  const addExe = (p: string) => (win && !/\.exe$/i.test(p) ? `${p}.exe` : p);
+  if (/[\\/]/.test(configured)) {
+    // a path: as it is, or with ".exe" added on Windows
+    return [configured, addExe(configured)].find((p) => exists(p));
+  }
+  // a command name: PATH, and for the default name also the usual install locations
+  const exe = addExe(configured);
   const sep = platform === "win32" ? ";" : ":";
   const join = platform === "win32" ? path.win32.join : path.posix.join;
   const dirs = (env.PATH ?? env.Path ?? "").split(sep).filter(Boolean);
@@ -35,7 +41,13 @@ export function findArduinoCli(
     const candidate = join(dir.replace(/^"|"$/g, ""), exe);
     if (exists(candidate)) return candidate;
   }
-  return DEFAULT_LOCATIONS.find((p) => exists(p));
+  return configured === "arduino-cli" ? DEFAULT_LOCATIONS.find((p) => exists(p)) : undefined;
+}
+
+/** A resolved arduino-cli: the executable and the global options every call gets (e.g. --config-file). */
+export interface ArduinoCli {
+  exe: string;
+  globalArgs: string[];
 }
 
 // ---------------------------------------------------------------- running
@@ -55,9 +67,9 @@ export interface RunOptions {
 }
 
 /** Runs arduino-cli with an argument array (no shell, so paths with spaces are safe). */
-export function runCli(cli: string, args: string[], options: RunOptions = {}): Promise<RunResult> {
+export function runCli(cli: ArduinoCli, args: string[], options: RunOptions = {}): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cli, args, {
+    const child = spawn(cli.exe, [...cli.globalArgs, ...args], {
       cwd: options.cwd,
       signal: options.signal,
       windowsHide: true,

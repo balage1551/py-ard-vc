@@ -29,6 +29,7 @@ npm run test:update -w @py-ard/transpiler   # regenerate examples-py/**/X.ino af
 npm run test:compile -w @py-ard/transpiler  # compile every examples-py sketch with arduino-cli
 npm run typecheck
 npm run package      # builds packages/vscode-ext/py-ard-vscode-<version>.vsix
+npm run package:install   # release/py-ard-<version>-install.zip: .vsix + libs + examples-py + install/INSTALL.md (setup on another PC)
 node packages/transpiler/dist/cli.js <file.ard.py>   # writes X/X.ino (--stdout, --check, --no-line)
 ```
 

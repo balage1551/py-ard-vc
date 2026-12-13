@@ -1,0 +1,83 @@
+# Publishing py-ard to the VS Code Marketplace: checklist
+
+Status as of 2026-12-13. Items marked **(decide)** need your choice; the rest are mechanical once decided.
+
+## 1. Accounts and identity
+
+- [ ] **(decide)** Publisher ID. Create it at <https://marketplace.visualstudio.com/manage> (sign in with a Microsoft
+      account). `packages/vscode-ext/package.json` currently says `"publisher": "py-ard"`; it must match the ID you
+      create, and the ID cannot be changed later. The extension ID becomes `<publisher>.py-ard-vscode`.
+- [ ] **(decide)** Extension `name` (`py-ard-vscode`) and `displayName` (`py-ard: Python for Arduino`). The display
+      name must be unique on the Marketplace; check by searching it there first.
+- [ ] Optional: verify a domain for the publisher (blue check mark), under the publisher's settings.
+- [ ] **How to authenticate.** Azure DevOps global Personal Access Tokens were retired on 2026-12-01, so the old
+      `vsce login` + PAT recipe in many tutorials no longer works. Choose one:
+  - First release by hand (simplest): `npm run package`, then **New extension → Visual Studio Code** on the
+    manage page and upload the `.vsix`. Later versions: **Update** on the same page.
+  - Automated: GitHub Actions with Marketplace **Trusted Publishing** (no stored secret), or
+    `vsce publish --azure-credential` with a Microsoft Entra ID login (vsce ≥ 2.26.1; this repo has 4.x).
+
+## 2. Legal
+
+- [ ] **(decide)** License. `package.json` says `"license": "UNLICENSED"` and the package script passes
+      `--skip-license`. Pick one (MIT is the usual choice for VS Code extensions), add `LICENSE` to the repo root
+      and to `packages/vscode-ext/`, set `"license"`, and remove `--skip-license`.
+- [ ] **Arduino trademark.** "Arduino" is a registered trademark. "… for Arduino" is the form Arduino's trademark
+      policy tolerates for compatible tools; don't use their logo, and add a line to the README such as
+      "py-ard is not affiliated with or endorsed by Arduino SA."
+- [ ] **Elegoo material.** `examples-c/` (Elegoo's lesson code and library ZIPs) and `libs/` are not in the `.vsix`
+      (see `.vscodeignore`), but they would be public if you publish the repository. Check Elegoo's terms and each
+      library's license before pushing them to a public repo, or keep them out of it (and out of `examples-py`
+      if the ports count as derived work).
+- [ ] Privacy: py-ard sends no telemetry. Say so in the README; nothing else is needed.
+
+## 3. Manifest (`packages/vscode-ext/package.json`)
+
+- [ ] Remove `"private": true`.
+- [ ] Add `"repository"`, `"bugs"`, `"homepage"` (needs a public repo, e.g. on GitHub), then remove
+      `--allow-missing-repository` from the `package` script. Without a repository, relative image links in the
+      README break on the Marketplace.
+- [ ] Add `"icon": "images/icon.png"`: 128×128 PNG (256×256 looks better on high-DPI), not SVG. `.vscodeignore`
+      excludes everything not listed, so add `!images/icon.png` to it.
+- [ ] Add `"keywords"` (max 30), e.g. `arduino`, `python`, `transpiler`, `microcontroller`, `avr`, `education`,
+      `arduino-cli`.
+- [ ] Categories: consider adding `"Education"` next to `"Programming Languages"`.
+- [ ] Optional: `"galleryBanner": { "color": "#…", "theme": "dark" }`, `"pricing": "Free"`, `"qna": "marketplace"`
+      or a link to GitHub discussions.
+- [ ] `engines.vscode` is `^1.109.0`: fine, but users on older VS Code can't install it. Keep `@types/vscode` in step.
+- [ ] Bump `version` (suggest 0.2.0 for the settings work) and date the "Unreleased" CHANGELOG entry.
+- [ ] Optional: publish the first build as pre-release (`vsce package --pre-release`) to get feedback.
+
+## 4. README (the Marketplace page)
+
+- [ ] Screenshots or a short GIF: editing a `.ard.py` with completion, an error underlined on the Python line,
+      the Compile/Upload buttons, the board/port status bar. Use https URLs or repository-relative paths.
+- [ ] A "Getting started" section: install arduino-cli (Windows/macOS/Linux), `arduino-cli core install arduino:avr`,
+      install the Python extension, create `Blink/Blink.ard.py`, click Compile.
+- [ ] Link to a language reference for the Python subset (what is supported, `byref`, type annotations).
+- [ ] The settings table and Restricted Mode note (done in this change).
+- [ ] The trademark disclaimer and "no telemetry" line.
+
+## 5. Testing before release
+
+- [ ] Install the `.vsix` into a clean VS Code profile (`code --profile test --install-extension …`) on Windows.
+- [ ] macOS and Linux: arduino-cli lookup (`/opt/homebrew/bin`, `/usr/local/bin`), port names
+      (`/dev/ttyACM0`, `/dev/cu.usbmodem…`), serial monitor terminal, Linux `dialout` group permission
+      (mention it in the README troubleshooting).
+- [ ] The new settings by hand: a non-default `arduinoCliConfigFile`, `libraryPaths` with a project-local library
+      (compile + stubs), `stubsPath` other than `typings` (Pylance picks up `python.analysis.stubPath`),
+      `buildPath`, `compileExtraArgs: ["--verbose"]`, and a folder opened in Restricted Mode.
+- [ ] Without the Python extension installed: py-ard still compiles/uploads; Add Stubs still writes files.
+- [ ] `npx vsce ls` shows only `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`, `dist/extension.js`,
+      `stubs/*.pyi` and the icon.
+
+## 6. Optional: Open VSX (VSCodium, Cursor, Windsurf, Gitpod…)
+
+- [ ] Eclipse account, sign the Open VSX publisher agreement, create the namespace (`npx ovsx create-namespace
+      <publisher>`), then `npx ovsx publish <file>.vsix -p <token>`. Same `.vsix` file.
+
+## 7. After publishing
+
+- [ ] Update `install/INSTALL.md`: the extension can now be installed from the Marketplace
+      (`code --install-extension <publisher>.py-ard-vscode`) instead of from the `.vsix`.
+- [ ] CI (GitHub Actions): typecheck + tests on push; publish on a version tag.

@@ -108,54 +108,176 @@
         }
       ]
     },
-    "configuration": {
-      "title": "py-ard",
-      "properties": {
-        "pyArd.arduinoCliPath": {
-          "type": "string",
-          "default": "arduino-cli",
-          "description": "Path to arduino-cli. With the default, PATH and the usual install locations (e.g. C:\\Program Files\\Arduino CLI) are searched."
-        },
-        "pyArd.fqbn": {
-          "type": "string",
-          "default": "arduino:avr:uno",
-          "description": "Fully qualified board name (use 'py-ard: Select Board')."
-        },
-        "pyArd.port": {
-          "type": "string",
-          "default": "",
-          "description": "Upload / monitor port, e.g. COM3 (use 'py-ard: Select Port'). Empty = ask."
-        },
-        "pyArd.monitorBaudRate": {
-          "type": "number",
-          "default": 9600,
-          "description": "Baud rate of the serial monitor; must match Serial.begin() in the sketch."
-        },
-        "pyArd.compileWarnings": {
-          "type": "string",
-          "enum": [
-            "none",
-            "default",
-            "more",
-            "all"
-          ],
-          "default": "default",
-          "description": "Compiler warning level (arduino-cli --warnings)."
-        },
-        "pyArd.headerOverrides": {
-          "type": "object",
-          "default": {},
-          "additionalProperties": {
-            "type": "string"
+    "configuration": [
+      {
+        "title": "Board",
+        "order": 1,
+        "properties": {
+          "pyArd.fqbn": {
+            "type": "string",
+            "default": "arduino:avr:uno",
+            "scope": "resource",
+            "markdownDescription": "Fully qualified board name, e.g. `arduino:avr:uno` (use **py-ard: Select Board** or the status bar)."
           },
-          "description": "Python module name -> C++ header, for libraries whose header differs from the module name."
-        },
-        "pyArd.transpileOnSave": {
-          "type": "boolean",
-          "default": false,
-          "description": "Transpile automatically when a .ard.py file is saved."
+          "pyArd.port": {
+            "type": "string",
+            "default": "",
+            "scope": "resource",
+            "markdownDescription": "Upload / monitor port, e.g. `COM3` or `/dev/ttyACM0` (use **py-ard: Select Port**). Empty = ask."
+          },
+          "pyArd.monitorBaudRate": {
+            "type": "number",
+            "default": 9600,
+            "scope": "resource",
+            "markdownDescription": "Baud rate of the serial monitor, and of the `Serial.begin()` py-ard adds when `print()` is used (see `#pyArd.autoSerialBegin#`)."
+          },
+          "pyArd.monitorExtraArgs": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "Extra arguments for `arduino-cli monitor`, e.g. `[\"-c\", \"dtr=off\"]` or `[\"--timestamp\"]`."
+          }
+        }
+      },
+      {
+        "title": "arduino-cli",
+        "order": 2,
+        "properties": {
+          "pyArd.arduinoCliPath": {
+            "type": "string",
+            "default": "arduino-cli",
+            "scope": "machine-overridable",
+            "markdownDescription": "arduino-cli executable: a command name searched on `PATH`, or a path. With the default, the usual install locations (e.g. `C:\\Program Files\\Arduino CLI`, `/opt/homebrew/bin`) are searched too. Supports `~`, `${userHome}`, `${workspaceFolder}` and `${env:NAME}`."
+          },
+          "pyArd.arduinoCliConfigFile": {
+            "type": "string",
+            "default": "",
+            "scope": "machine-overridable",
+            "markdownDescription": "arduino-cli configuration file, passed as `--config-file` to every call. Use it for a portable setup, a different sketchbook/libraries folder, or extra board manager URLs. Empty = arduino-cli's default (`arduino-cli config init`). Supports the same variables as `#pyArd.arduinoCliPath#`; relative paths are relative to the workspace folder."
+          },
+          "pyArd.compileWarnings": {
+            "type": "string",
+            "enum": ["none", "default", "more", "all"],
+            "default": "default",
+            "scope": "resource",
+            "description": "Compiler warning level (arduino-cli --warnings)."
+          },
+          "pyArd.compileExtraArgs": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "Extra arguments for `arduino-cli compile`, e.g. `[\"--verbose\"]`, `[\"--build-property\", \"build.extra_flags=-DDEBUG\"]` or `[\"--board-options\", \"cpu=atmega328old\"]`."
+          },
+          "pyArd.uploadExtraArgs": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "Extra arguments for `arduino-cli upload`, e.g. `[\"--verify\"]`, `[\"--verbose\"]` or `[\"--programmer\", \"usbasp\"]`."
+          },
+          "pyArd.libraryPaths": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "Extra library folders (each containing library folders), passed to the compiler as `--libraries` and read for the Pylance stubs. Use it for project-local libraries, e.g. `[\"${workspaceFolder}/libraries\"]`. Relative paths are relative to the workspace folder."
+          },
+          "pyArd.buildPath": {
+            "type": "string",
+            "default": "",
+            "scope": "resource",
+            "markdownDescription": "Folder for build output (one subfolder per sketch). Empty = the extension's storage folder. Supports `~`, `${userHome}`, `${workspaceFolder}`, `${env:NAME}`."
+          }
+        }
+      },
+      {
+        "title": "Transpiler",
+        "order": 3,
+        "properties": {
+          "pyArd.checkWhileTyping": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Check .ard.py files for errors while typing (otherwise when opened and saved)."
+          },
+          "pyArd.transpileOnSave": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "Write the .ino automatically when a .ard.py file is saved."
+          },
+          "pyArd.autoSerialBegin": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Add `Serial.begin(#pyArd.monitorBaudRate#)` to `setup()` when the sketch uses `print()` without calling `Serial.begin()` itself."
+          },
+          "pyArd.keepComments": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Carry `#` comments into the generated `.ino` as `//` comments."
+          },
+          "pyArd.lineDirectives": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Write `#line` directives into the `.ino`, so compiler errors point at the Python line. Turn off only for a cleaner `.ino` to share; compiler errors then point at the `.ino`."
+          },
+          "pyArd.headerOverrides": {
+            "type": "object",
+            "default": {},
+            "additionalProperties": { "type": "string" },
+            "scope": "resource",
+            "markdownDescription": "Python module name → C++ header, for libraries whose header differs from the module name, e.g. `{\"LiquidCrystal_I2C\": \"LiquidCrystal_I2C.h\"}`."
+          }
+        }
+      },
+      {
+        "title": "Pylance stubs",
+        "order": 4,
+        "properties": {
+          "pyArd.offerStubs": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Offer to add the Pylance stubs when a .ard.py file is opened in a folder without them."
+          },
+          "pyArd.stubsPath": {
+            "type": "string",
+            "default": "typings",
+            "scope": "resource",
+            "markdownDescription": "Folder for the generated stubs (`Arduino.pyi` and one `.pyi` per library header), relative to the workspace folder. `__builtins__.pyi` always goes to the workspace root, where Pylance looks for it. If this is not `typings`, `python.analysis.stubPath` is set to match (see `#pyArd.configurePylance#`)."
+          },
+          "pyArd.configurePylance": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "When adding stubs, set the Pylance settings they need in the workspace folder: `python.analysis.stubPath` (if `#pyArd.stubsPath#` is not the default) and `reportMissingModuleSource: none`.",
+            "scope": "resource"
+          }
         }
       }
+    ]
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In Restricted Mode, settings that point py-ard at programs, configuration files or library folders are taken from the user settings only.",
+      "restrictedConfigurations": [
+        "pyArd.arduinoCliPath",
+        "pyArd.arduinoCliConfigFile",
+        "pyArd.compileExtraArgs",
+        "pyArd.uploadExtraArgs",
+        "pyArd.monitorExtraArgs",
+        "pyArd.libraryPaths",
+        "pyArd.buildPath"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "py-ard writes .ino files next to the sources and runs arduino-cli on them, which needs files on disk."
     }
   },
   "scripts": {

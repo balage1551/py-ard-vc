@@ -2,11 +2,11 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { runCli } from "./arduino.js";
+import { runCli, type ArduinoCli } from "./arduino.js";
 import { extractZip, inspectZip, installedAs, parseLibList, parseLibSearch, rankLibraries, type LibraryInfo, type ZipLibrary } from "./libraries.js";
 
 export interface LibraryDeps {
-  requireCli(): string | undefined;
+  requireCli(): ArduinoCli | undefined;
   output: vscode.OutputChannel;
   /** Reports a successful install (e.g. with a "Compile" button); default: an information message. */
   afterInstall?(message: string): void;
@@ -81,7 +81,7 @@ export async function searchAndInstall(deps: LibraryDeps, initialQuery = "", hea
   await installByName(deps, cli, chosen.lib);
 }
 
-async function installByName(deps: LibraryDeps, cli: string, lib: LibraryInfo): Promise<void> {
+async function installByName(deps: LibraryDeps, cli: ArduinoCli, lib: LibraryInfo): Promise<void> {
   const spec = lib.version ? `${lib.name}@${lib.version}` : lib.name;
   const ok = await withOutput(deps, `Installing ${spec}`, async (log) => {
     const r = await runCli(cli, ["lib", "install", spec], { onOutput: log });
@@ -179,7 +179,7 @@ export async function installZips(deps: LibraryDeps, zips: ZipLibrary[]): Promis
   if (errors.length) failed(deps, `could not install ${errors.join(", ")}`);
 }
 
-async function userLibrariesDir(cli: string): Promise<string> {
+async function userLibrariesDir(cli: ArduinoCli): Promise<string> {
   const r = await runCli(cli, ["config", "get", "directories.user"]);
   const dir = r.stdout.trim();
   if (r.code !== 0 || !dir) throw new Error("could not determine the Arduino sketchbook folder (arduino-cli config get directories.user)");

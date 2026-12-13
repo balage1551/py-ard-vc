@@ -62,7 +62,7 @@ export function rankLibraries(libs: LibraryInfo[], query: string, header?: strin
 export interface InstalledLibrary {
   name: string;
   version: string;
-  /** "user" (sketchbook), "ide" (bundled with the IDE), "platform" (comes with the board core). */
+  /** "user" (sketchbook), "ide" (bundled with the IDE), "platform" (comes with the board core), "extra" (pyArd.libraryPaths). */
   location: string;
   installDir: string;
   providesIncludes: string[];
@@ -81,6 +81,45 @@ export function parseLibList(json: string): InstalledLibrary[] {
       installDir: String(l.install_dir ?? ""),
       providesIncludes: Array.isArray(l.provides_includes) ? (l.provides_includes as string[]) : [],
     }));
+}
+
+/**
+ * Libraries in extra library folders (`pyArd.libraryPaths`, passed to the compiler as `--libraries`):
+ * every subfolder is a library, its headers are the .h files in its root or src/ folder.
+ * `arduino-cli lib list` does not see these folders, so they are read directly. Missing folders are skipped.
+ */
+export function scanLibraryFolders(dirs: string[]): InstalledLibrary[] {
+  const libs: InstalledLibrary[] = [];
+  for (const dir of dirs) {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      if (!e.isDirectory() || e.name.startsWith(".")) continue;
+      const installDir = path.join(dir, e.name);
+      const headers = [installDir, path.join(installDir, "src")].flatMap((d) => {
+        try {
+          return fs.readdirSync(d).filter((f) => /\.h$/i.test(f));
+        } catch {
+          return [];
+        }
+      });
+      if (!headers.length) continue;
+      libs.push({ name: e.name, version: readLibraryVersion(installDir), location: "extra", installDir, providesIncludes: [...new Set(headers)] });
+    }
+  }
+  return libs;
+}
+
+function readLibraryVersion(dir: string): string {
+  try {
+    return /^version\s*=\s*(.*)$/m.exec(fs.readFileSync(path.join(dir, "library.properties"), "utf8"))?.[1].trim() ?? "";
+  } catch {
+    return "";
+  }
 }
 
 // ---------------------------------------------------------------- ZIP files

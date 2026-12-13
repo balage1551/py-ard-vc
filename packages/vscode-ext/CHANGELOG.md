@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- New settings: `pyArd.arduinoCliConfigFile`, `pyArd.compileExtraArgs`, `pyArd.uploadExtraArgs`,
+  `pyArd.monitorExtraArgs`, `pyArd.libraryPaths` (extra library folders for compiling and stubs), `pyArd.buildPath`,
+  `pyArd.stubsPath`, `pyArd.offerStubs`, `pyArd.configurePylance`, `pyArd.checkWhileTyping`,
+  `pyArd.autoSerialBegin`, `pyArd.keepComments`, `pyArd.lineDirectives`.
+- `pyArd.arduinoCliPath` accepts a command name other than `arduino-cli`, a path without `.exe`, and `~`,
+  `${userHome}`, `${workspaceFolder}`, `${env:NAME}`.
+- Settings are read per workspace folder (multi-root workspaces).
+- Restricted Mode: settings that name programs, files or folders are taken from the user settings only.
+
 ## 0.1.0 — 2026-11-15
 
 First version.

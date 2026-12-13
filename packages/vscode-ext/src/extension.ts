@@ -5,10 +5,11 @@ import * as vscode from "vscode";
 import { isSourceFile, lineFileFor, sketchPathFor, transpile, type Diagnostic } from "@py-ard/transpiler";
 import {
   findArduinoCli, missingHeaders, parseBoardList, parseBoardListAll, parseCompilerOutput, resolveReportedFile, runCli,
-  type CompilerMessage, type Port,
+  type ArduinoCli, type CompilerMessage, type Port,
 } from "./arduino.js";
 import { findLibraryForHeader, registerLibraryCommands, type LibraryDeps } from "./libraryCommands.js";
-import { hasCoreStubs, writeCoreStubs, writeLibraryStubs, type LibraryStubResult } from "./stubFiles.js";
+import { expandPath, globalCliArgs, isBareCommand, libraryArgs } from "./settings.js";
+import { DEFAULT_STUBS_DIR, hasCoreStubs, writeCoreStubs, writeLibraryStubs, type LibraryStubResult } from "./stubFiles.js";
 
 let context: vscode.ExtensionContext;
 let transpileDiagnostics: vscode.DiagnosticCollection;
@@ -45,7 +46,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
 
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (!isPyArd(doc)) return;
-      if (config().get<boolean>("transpileOnSave", false)) transpileDocument(doc);
+      if (config(doc.uri).get<boolean>("transpileOnSave", false)) transpileDocument(doc);
       else check(doc);
     }),
     vscode.workspace.onDidCloseTextDocument((doc) => transpileDiagnostics.delete(doc.uri)),
@@ -63,7 +64,9 @@ export function activate(ctx: vscode.ExtensionContext): void {
     }),
     // check while typing, shortly after the last keystroke
     vscode.workspace.onDidChangeTextDocument((e) => {
-      if (isPyArd(e.document) && e.contentChanges.length > 0) scheduleCheck(e.document);
+      if (isPyArd(e.document) && e.contentChanges.length > 0 && config(e.document.uri).get<boolean>("checkWhileTyping", true)) {
+        scheduleCheck(e.document);
+      }
     }),
     { dispose: () => pendingChecks.forEach((t) => clearTimeout(t)) },
   );
@@ -99,14 +102,48 @@ function command(id: string, run: () => unknown): vscode.Disposable {
   });
 }
 
-function config(): vscode.WorkspaceConfiguration {
-  return vscode.workspace.getConfiguration("pyArd");
+/** py-ard settings for a file (multi-root workspaces can set them per folder). */
+function config(scope?: vscode.Uri): vscode.WorkspaceConfiguration {
+  return vscode.workspace.getConfiguration("pyArd", scope);
 }
 
-/** Settings go to the workspace when one is open, else to the user settings. */
-async function saveSetting(key: string, value: unknown): Promise<void> {
-  const target = vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-  await config().update(key, value, target);
+/** The active .ard.py, as the scope for settings of commands that don't take a file. */
+function activeScope(): vscode.Uri | undefined {
+  const doc = vscode.window.activeTextEditor?.document;
+  return doc && isPyArd(doc) ? doc.uri : undefined;
+}
+
+function workspaceFolderOf(scope?: vscode.Uri): string | undefined {
+  return ((scope && vscode.workspace.getWorkspaceFolder(scope)) ?? vscode.workspace.workspaceFolders?.[0])?.uri.fsPath;
+}
+
+/** A path setting with ~, ${userHome}, ${workspaceFolder}, ${env:X} expanded; relative = to the workspace folder. */
+function pathSetting(key: string, scope?: vscode.Uri, fallback = ""): string {
+  return expandPath(config(scope).get<string>(key, fallback) || fallback, { workspaceFolder: workspaceFolderOf(scope) });
+}
+
+function pathListSetting(key: string, scope?: vscode.Uri): string[] {
+  const folder = workspaceFolderOf(scope);
+  return (config(scope).get<string[]>(key, []) ?? []).map((p) => expandPath(p, { workspaceFolder: folder })).filter(Boolean);
+}
+
+function stringListSetting(key: string, scope?: vscode.Uri): string[] {
+  return (config(scope).get<string[]>(key, []) ?? []).filter((a) => typeof a === "string" && a !== "");
+}
+
+/**
+ * Board and port are saved where they are already set (a folder of a multi-root workspace), else in the
+ * workspace when one is open, else in the user settings.
+ */
+async function saveSetting(key: string, value: unknown, scope = activeScope()): Promise<void> {
+  const c = config(scope);
+  const target =
+    c.inspect(key)?.workspaceFolderValue !== undefined
+      ? vscode.ConfigurationTarget.WorkspaceFolder
+      : vscode.workspace.workspaceFolders?.length
+        ? vscode.ConfigurationTarget.Workspace
+        : vscode.ConfigurationTarget.Global;
+  await c.update(key, value, target);
 }
 
 /** Only *.ard.py files are py-ard sources; ordinary Python files are left alone. */
@@ -140,11 +177,14 @@ async function transpileCommand(): Promise<void> {
 /** Transpiles and writes the .ino; returns its path, or undefined on errors. */
 function transpileDocument(doc: vscode.TextDocument): string | undefined {
   const file = doc.uri.fsPath;
+  const c = config(doc.uri);
   const result = transpile(doc.getText(), {
     fileName: file,
     lineFile: lineFileFor(file),
-    headerOverrides: config().get<Record<string, string>>("headerOverrides", {}),
-    serialBaud: config().get<number>("monitorBaudRate", 9600),
+    headerOverrides: c.get<Record<string, string>>("headerOverrides", {}),
+    serialBaud: c.get<boolean>("autoSerialBegin", true) ? c.get<number>("monitorBaudRate", 9600) : 0,
+    lineDirectives: c.get<boolean>("lineDirectives", true),
+    comments: c.get<boolean>("keepComments", true),
   });
   transpileDiagnostics.set(doc.uri, result.diagnostics.map(toVsDiagnostic));
   if (result.code === undefined) return undefined;
@@ -175,28 +215,47 @@ function toVsDiagnostic(d: Diagnostic): vscode.Diagnostic {
 
 // ================================================================ arduino-cli
 
-function requireCli(): string | undefined {
-  const cli = findArduinoCli(config().get<string>("arduinoCliPath", "arduino-cli"));
-  if (!cli) {
-    void vscode.window
-      .showErrorMessage(
-        "py-ard: arduino-cli not found. Install it (winget install --id ArduinoSA.CLI -e --source winget) or set pyArd.arduinoCliPath.",
-        "Open Settings",
-      )
-      .then((c) => c && vscode.commands.executeCommand("workbench.action.openSettings", "pyArd.arduinoCliPath"));
+/** arduino-cli from the settings, or an error message saying what is wrong. */
+function resolveCli(scope?: vscode.Uri): { cli: ArduinoCli } | { error: string; setting: string } {
+  const raw = config(scope).get<string>("arduinoCliPath", "arduino-cli").trim() || "arduino-cli";
+  const setting = isBareCommand(raw) ? raw : expandPath(raw, { workspaceFolder: workspaceFolderOf(scope) });
+  const exe = findArduinoCli(setting);
+  if (!exe) {
+    const how =
+      process.platform === "win32"
+        ? "winget install --id ArduinoSA.CLI -e --source winget"
+        : process.platform === "darwin"
+          ? "brew install arduino-cli"
+          : "see arduino.github.io/arduino-cli/latest/installation";
+    const where = raw === "arduino-cli" ? "arduino-cli not found" : `arduino-cli not found at "${setting}"`;
+    return { error: `${where}. Install it (${how}) or set pyArd.arduinoCliPath.`, setting: "pyArd.arduinoCliPath" };
   }
-  return cli;
+  const configFile = pathSetting("arduinoCliConfigFile", scope);
+  if (configFile && !fs.existsSync(configFile)) {
+    return { error: `the arduino-cli config file "${configFile}" does not exist.`, setting: "pyArd.arduinoCliConfigFile" };
+  }
+  return { cli: { exe, globalArgs: globalCliArgs(configFile) } };
 }
 
-async function requireFqbn(): Promise<string | undefined> {
-  return config().get<string>("fqbn") || (await selectBoard());
+function requireCli(scope = activeScope()): ArduinoCli | undefined {
+  const r = resolveCli(scope);
+  if ("cli" in r) return r.cli;
+  void vscode.window
+    .showErrorMessage(`py-ard: ${r.error}`, "Open Settings")
+    .then((c) => c && vscode.commands.executeCommand("workbench.action.openSettings", r.setting));
+  return undefined;
+}
+
+async function requireFqbn(scope?: vscode.Uri): Promise<string | undefined> {
+  return config(scope).get<string>("fqbn") || (await selectBoard());
 }
 
 interface Compiled {
-  cli: string;
+  cli: ArduinoCli;
   fqbn: string;
   buildPath: string;
   sketchDir: string;
+  scope: vscode.Uri;
 }
 
 /** Transpiles the active .ard.py and compiles the sketch. Returns undefined on failure. */
@@ -214,16 +273,23 @@ async function compile(): Promise<Compiled | undefined> {
     void vscode.window.showErrorMessage("py-ard: the sketch has errors — see the Problems panel.");
     return undefined;
   }
-  const cli = requireCli();
+  const scope = doc.uri;
+  const cli = requireCli(scope);
   if (!cli) return undefined;
-  const fqbn = await requireFqbn();
+  const fqbn = await requireFqbn(scope);
   if (!fqbn) return undefined;
 
   const sketchDir = path.dirname(ino);
   const hash = createHash("sha1").update(sketchDir.toLowerCase()).digest("hex").slice(0, 8);
-  const buildPath = path.join(context.globalStorageUri.fsPath, "build", `${path.basename(sketchDir)}-${hash}`);
-  const warnings = config().get<string>("compileWarnings", "default");
-  const args = ["compile", "--fqbn", fqbn, "--build-path", buildPath, "--warnings", warnings, sketchDir];
+  const buildRoot = pathSetting("buildPath", scope) || path.join(context.globalStorageUri.fsPath, "build");
+  const buildPath = path.join(buildRoot, `${path.basename(sketchDir)}-${hash}`);
+  const warnings = config(scope).get<string>("compileWarnings", "default");
+  const args = [
+    "compile", "--fqbn", fqbn, "--build-path", buildPath, "--warnings", warnings,
+    ...libraryArgs(pathListSetting("libraryPaths", scope)),
+    ...stringListSetting("compileExtraArgs", scope),
+    sketchDir,
+  ];
 
   const result = await runWithProgress(`Compiling ${path.basename(sketchDir)} for ${fqbn}`, cli, args);
   if (!result) return undefined;
@@ -241,13 +307,13 @@ async function compile(): Promise<Compiled | undefined> {
   }
   const size = /Sketch uses .*?\(\d+%\)/.exec(result.stdout)?.[0];
   vscode.window.setStatusBarMessage(`$(check) py-ard: compiled${size ? ` — ${size}` : ""}`, 8000);
-  return { cli, fqbn, buildPath, sketchDir };
+  return { cli, fqbn, buildPath, sketchDir, scope };
 }
 
 async function upload(): Promise<void> {
   const compiled = await compile();
   if (!compiled) return;
-  const port = config().get<string>("port") || (await selectPort());
+  const port = config(compiled.scope).get<string>("port") || (await selectPort());
   if (!port) return;
 
   // An open serial monitor locks the port; close it for the upload and reopen it afterwards.
@@ -257,7 +323,10 @@ async function upload(): Promise<void> {
     monitor = undefined;
     await delay(500);
   }
-  const args = ["upload", "-p", port, "--fqbn", compiled.fqbn, "--input-dir", compiled.buildPath];
+  const args = [
+    "upload", "-p", port, "--fqbn", compiled.fqbn, "--input-dir", compiled.buildPath,
+    ...stringListSetting("uploadExtraArgs", compiled.scope),
+  ];
   const result = await runWithProgress(`Uploading to ${port}`, compiled.cli, args);
   if (!result) return;
   if (result.code !== 0) {
@@ -273,10 +342,10 @@ async function upload(): Promise<void> {
   if (reopenMonitor) await openMonitor();
 }
 
-async function runWithProgress(title: string, cli: string, args: string[]) {
+async function runWithProgress(title: string, cli: ArduinoCli, args: string[]) {
   busy = true;
   output.clear();
-  output.appendLine(`> ${quoteArgs([cli, ...args])}`);
+  output.appendLine(`> ${quoteArgs([cli.exe, ...cli.globalArgs, ...args])}`);
   try {
     return await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: `py-ard: ${title}…`, cancellable: true },
@@ -376,7 +445,7 @@ async function selectBoard(): Promise<string | undefined> {
     runCli(cli, ["board", "list", "--format", "json"]).then((r) => (r.code === 0 ? parseBoardList(r.stdout) : [])).catch(() => [] as Port[]),
     runCli(cli, ["board", "listall", "--format", "json"]).then((r) => (r.code === 0 ? parseBoardListAll(r.stdout) : [])).catch(() => []),
   ]);
-  const current = config().get<string>("fqbn");
+  const current = config(activeScope()).get<string>("fqbn");
   const items: Item[] = [];
   const detected = connected.flatMap((p) => p.boards.map((b) => ({ label: `$(plug) ${b.name}`, description: `${b.fqbn} on ${p.address}`, fqbn: b.fqbn })));
   if (detected.length) items.push({ label: "Connected", kind: vscode.QuickPickItemKind.Separator }, ...detected);
@@ -421,7 +490,7 @@ async function selectPort(): Promise<string | undefined> {
   await saveSetting("port", chosen.port.address);
 
   const board = chosen.port.boards.length === 1 ? chosen.port.boards[0] : undefined;
-  if (board && board.fqbn !== config().get<string>("fqbn")) {
+  if (board && board.fqbn !== config(activeScope()).get<string>("fqbn")) {
     const use = `Use ${board.name}`;
     void vscode.window
       .showInformationMessage(`py-ard: ${chosen.port.address} has an ${board.name} (${board.fqbn}).`, use)
@@ -433,16 +502,17 @@ async function selectPort(): Promise<string | undefined> {
 }
 
 async function openMonitor(): Promise<void> {
-  const cli = requireCli();
+  const scope = activeScope();
+  const cli = requireCli(scope);
   if (!cli) return;
-  const port = config().get<string>("port") || (await selectPort());
+  const port = config(scope).get<string>("port") || (await selectPort());
   if (!port) return;
   monitor?.terminal.dispose();
-  const baud = config().get<number>("monitorBaudRate", 9600);
+  const baud = config(scope).get<number>("monitorBaudRate", 9600);
   const terminal = vscode.window.createTerminal({
     name: `Serial Monitor ${port}`,
-    shellPath: cli,
-    shellArgs: ["monitor", "-p", port, "-c", `baudrate=${baud}`],
+    shellPath: cli.exe,
+    shellArgs: [...cli.globalArgs, "monitor", "-p", port, "-c", `baudrate=${baud}`, ...stringListSetting("monitorExtraArgs", scope)],
     iconPath: new vscode.ThemeIcon("plug"),
   });
   monitor = { terminal, port };
@@ -456,8 +526,8 @@ function updateStatusBar(): void {
     portItem.hide();
     return;
   }
-  const fqbn = config().get<string>("fqbn");
-  const port = config().get<string>("port");
+  const fqbn = config(doc.uri).get<string>("fqbn");
+  const port = config(doc.uri).get<string>("port");
   boardItem.text = `$(circuit-board) ${fqbn || "Select board"}`;
   boardItem.tooltip = "py-ard: board (click to change)";
   portItem.text = `$(plug) ${port || "Select port"}`;
@@ -476,7 +546,7 @@ const stubsAskedThisSession = new Set<string>();
  */
 async function offerStubs(doc: vscode.TextDocument): Promise<void> {
   const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
-  if (!folder || hasCoreStubs(folder.uri.fsPath)) return;
+  if (!folder || !config(folder.uri).get<boolean>("offerStubs", true) || hasCoreStubs(folder.uri.fsPath, stubsDirOf(folder))) return;
   const key = folder.uri.toString();
   if (stubsAskedThisSession.has(key) || context.workspaceState.get(`stubsNever:${key}`)) return;
   stubsAskedThisSession.add(key);
@@ -498,28 +568,51 @@ async function addStubs(folder?: vscode.WorkspaceFolder): Promise<void> {
     return;
   }
   const dir = folder.uri.fsPath;
-  writeCoreStubs(context.asAbsolutePath("stubs"), dir);
+  const stubsDir = stubsDirOf(folder);
+  writeCoreStubs(context.asAbsolutePath("stubs"), dir, stubsDir);
   const libs = await refreshLibraryStubs(folder);
+  if (config(folder.uri).get<boolean>("configurePylance", true)) await configurePylance(folder, stubsDir);
 
-  // Library stubs have no Python source behind them; that is expected, not a problem.
-  const python = vscode.workspace.getConfiguration("python.analysis", folder.uri);
-  const overrides = { ...(python.get<Record<string, string>>("diagnosticSeverityOverrides") ?? {}) };
-  if (overrides.reportMissingModuleSource === undefined) {
-    overrides.reportMissingModuleSource = "none";
-    await python.update("diagnosticSeverityOverrides", overrides, vscode.ConfigurationTarget.WorkspaceFolder);
-  }
+  const shown = path.relative(dir, stubsDir).replace(/\\/g, "/") || stubsDir;
   void vscode.window.showInformationMessage(
-    `py-ard: Pylance stubs added to ${folder.name}: Arduino core${libs ? ` + ${libs.written.length} library headers` : ""} (typings/).`,
+    `py-ard: Pylance stubs added to ${folder.name}: Arduino core${libs ? ` + ${libs.written.length} library headers` : ""} (${shown}/).`,
   );
 }
 
-/** Regenerates typings/<Lib>.pyi from the installed libraries' headers. Returns undefined without arduino-cli. */
+/** Folder of the generated .pyi files (pyArd.stubsPath, default typings/ in the workspace folder). */
+function stubsDirOf(folder: vscode.WorkspaceFolder): string {
+  return pathSetting("stubsPath", folder.uri, DEFAULT_STUBS_DIR);
+}
+
+/**
+ * Points Pylance at the stubs folder when it is not its default (typings/), and silences "stub has no
+ * source": library stubs have no Python source behind them, which is expected.
+ */
+async function configurePylance(folder: vscode.WorkspaceFolder, stubsDir: string): Promise<void> {
+  const python = vscode.workspace.getConfiguration("python.analysis", folder.uri);
+  const target = vscode.ConfigurationTarget.WorkspaceFolder;
+  const rel = path.relative(folder.uri.fsPath, stubsDir);
+  const stubPath = rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel.replace(/\\/g, "/") : stubsDir;
+  if (stubPath !== DEFAULT_STUBS_DIR || python.inspect("stubPath")?.workspaceFolderValue !== undefined) {
+    if (python.get<string>("stubPath") !== stubPath) await python.update("stubPath", stubPath, target);
+  }
+  const overrides = { ...(python.get<Record<string, string>>("diagnosticSeverityOverrides") ?? {}) };
+  if (overrides.reportMissingModuleSource === undefined) {
+    overrides.reportMissingModuleSource = "none";
+    await python.update("diagnosticSeverityOverrides", overrides, target);
+  }
+}
+
+/** Regenerates <stubs>/<Lib>.pyi from the installed libraries' headers. Returns undefined without arduino-cli. */
 async function refreshLibraryStubs(folder: vscode.WorkspaceFolder): Promise<LibraryStubResult | undefined> {
-  const cli = findArduinoCli(config().get<string>("arduinoCliPath", "arduino-cli"));
-  if (!cli) return undefined;
+  const r = resolveCli(folder.uri);
+  if (!("cli" in r)) return undefined;
   try {
     return await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "py-ard: generating library stubs" }, () =>
-      writeLibraryStubs(cli, config().get<string>("fqbn"), folder.uri.fsPath),
+      writeLibraryStubs(r.cli, stubsDirOf(folder), {
+        fqbn: config(folder.uri).get<string>("fqbn"),
+        libraryPaths: pathListSetting("libraryPaths", folder.uri),
+      }),
     );
   } catch (e) {
     output.appendLine(`library stubs: ${(e as Error).message}`);
@@ -530,7 +623,7 @@ async function refreshLibraryStubs(folder: vscode.WorkspaceFolder): Promise<Libr
 /** After a library install: refresh the library stubs of every folder that uses py-ard stubs. */
 async function refreshAllLibraryStubs(): Promise<void> {
   for (const folder of vscode.workspace.workspaceFolders ?? []) {
-    if (hasCoreStubs(folder.uri.fsPath)) await refreshLibraryStubs(folder);
+    if (hasCoreStubs(folder.uri.fsPath, stubsDirOf(folder))) await refreshLibraryStubs(folder);
   }
 }
 
