@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 — 2026-12-13
+
+- Full user guide on the Marketplace page: quick start, the Python subset, examples, libraries (using,
+  installing, tested ones), compile/upload, Pylance stubs, settings, troubleshooting.
+- First release published by the GitHub release workflow.
+
 ## 0.2.0 — 2026-12-13
 
 First Marketplace release. MIT licensed.
