@@ -10,9 +10,19 @@ void loop();
 // Counts down 9..0 on a seven-segment display driven by a 74HC595.
 
 // LED digit patterns 0-9; bit order Q0..Q7 of the 74HC595 = segments a..g (1 = on)
-byte seven_seg_digits[] = {0b11111100, 0b01100000, 0b11011010, 0b11110010, 0b01100110, 0b10110110, 0b10111110, 0b11100000, 0b11111110, 0b11100110};
+byte seven_seg_digits[] = {
+  0b11111100,  // 0
+  0b01100000,  // 1
+  0b11011010,  // 2
+  0b11110010,  // 3
+  0b01100110,  // 4
+  0b10110110,  // 5
+  0b10111110,  // 6
+  0b11100000,  // 7
+  0b11111110,  // 8
+  0b11100110  // 9
+};
 
-#line 18 "_75hc.ard.py"
 const int latchPin = 3;  // ST_CP of 74HC595 (pin 3, latch)
 const int clockPin = 4;  // SH_CP of 74HC595 (pin 4, clock)
 const int dataPin = 2;  // DS of 74HC595 (pin 2)
@@ -39,14 +49,3 @@ void loop() {
 #line 40 "_75hc.ard.py"
   delay(3000);
 }
-#line 6 "_75hc.ard.py"
-// 0
-// 1
-// 2
-// 3
-// 4
-// 5
-// 6
-// 7
-// 8
-// 9

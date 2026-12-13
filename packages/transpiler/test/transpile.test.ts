@@ -293,6 +293,9 @@ describe("expressions", () => {
 
   it("translates builtins", () => {
     expect(expr("len(pins)", "pins = [1, 2]")).toBe("(int)(sizeof(pins) / sizeof(pins[0]))");
+    // String::length() is unsigned; the cast keeps `i < len(s)` free of -Wsign-compare warnings
+    expect(expr("len(name)", 'name = "py"')).toBe("(int)name.length()");
+    expect(loopBody("for i in range(len(name)):\n    print(i)", 'name = "py"')[0]).toBe("for (int i = 0; i < (int)name.length(); i++) {");
     expect(expr('int("42")')).toBe('String("42").toInt()');
     expect(expr("int(x)")).toBe("(int)x");
     expect(expr("float(n)")).toBe("(float)n");
@@ -432,6 +435,35 @@ describe("comments", () => {
 
   it("can be switched off", () => {
     expect(body(`# hello\nx = 1  # one\n${MAIN}`, { comments: false })).not.toContain("//");
+  });
+
+  it("keeps the rows of a multi-line list, with their comments", () => {
+    const src = [
+      "codes: list[str] = [  # table",
+      '    ".-", "-...",  # A-B',
+      "    # digits",
+      '    "-----", ".----",  # 0-1',
+      "]  # end",
+      MAIN,
+    ].join("\n");
+    expect(body(src).split("\n").slice(0, 6)).toEqual([
+      "String codes[] = {  // table",
+      '  ".-", "-...",  // A-B',
+      "  // digits",
+      '  "-----", ".----"  // 0-1',
+      "};  // end",
+      "",
+    ]);
+  });
+
+  it("keeps a multi-line list in a function too, and leaves a one-row list on one line", () => {
+    const src = `def setup():\n    pins = [\n        2, 3,  # left\n        4, 5,\n    ]\n    tones = [\n        1, 2]\n    pinMode(pins[0], tones[0])\n\ndef loop():\n    pass\n`;
+    expect(body(src)).toContain("  int pins[] = {\n    2, 3,  // left\n    4, 5\n  };\n  int tones[] = {1, 2};\n");
+  });
+
+  it("puts comments inside other multi-line statements right after the statement", () => {
+    const src = "def setup():\n    tone(8,  # pin\n         440)  # A4\n    delay(1)\n\ndef loop():\n    pass\n";
+    expect(body(src)).toContain("  tone(8, 440);  // pin\n  // A4\n  delay(1);");
   });
 
   it("maps comment lines like code: no #line directive needed while lines stay in step", () => {

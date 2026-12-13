@@ -97,7 +97,7 @@ void loop() {
   }
 #line 74 "features.ard.py"
   String msg2 = GREETING + " " + name;
-  Serial.print(msg2); Serial.print(F(" ")); Serial.print(msg2.length()); Serial.print(F(" ")); Serial.print(String("42").toInt() + 1); Serial.print(F(" ")); Serial.println(String(SCALE));
+  Serial.print(msg2); Serial.print(F(" ")); Serial.print((int)msg2.length()); Serial.print(F(" ")); Serial.print(String("42").toInt() + 1); Serial.print(F(" ")); Serial.println(String(SCALE));
   float x = -pow(total, 2) + abs(-3);
   Serial.print(x); Serial.print(F(" ")); Serial.print(big); Serial.print(F(" ")); Serial.print(LED); Serial.print(F(" ")); Serial.print(SCALE * 2); Serial.print(F(" ")); Serial.println((float)total / 3);
   digitalWrite(LED, ticks % 2 ? HIGH : LOW);

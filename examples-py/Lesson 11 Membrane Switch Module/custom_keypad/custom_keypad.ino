@@ -14,8 +14,12 @@ const byte ROWS = 4;  // four rows
 const byte COLS = 4;  // four columns
 
 // the symbols on the keypad buttons, row by row
-char hexaKeys[] = {'1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'};
-#line 15 "custom_keypad.ard.py"
+char hexaKeys[] = {
+  '1', '2', '3', 'A',
+  '4', '5', '6', 'B',
+  '7', '8', '9', 'C',
+  '*', '0', '#', 'D'
+};
 byte rowPins[] = {9, 8, 7, 6};  // row pinouts of the keypad
 byte colPins[] = {5, 4, 3, 2};  // column pinouts of the keypad
 

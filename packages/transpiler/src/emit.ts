@@ -219,6 +219,7 @@ class Emitter {
       this.flushComments(g.loc.line, regionStart.get(g)!, 0);
       if (this.gapBefore(g.loc.line)) this.blank();
       this.emitGlobal(this.globals.get(this.targetName(g))!);
+      this.flushStatementComments(g);
     }
     for (const d of defs) {
       this.blank();
@@ -396,7 +397,7 @@ class Emitter {
     if (!g.value) {
       this.line(`${declare(g.type, g.name)};`, line);
     } else if (g.value.kind === "List") {
-      this.line(`${prefix}${declare(g.type, g.name)} = ${this.arrayInit(g.value, g.type)};`, line);
+      this.arrayDecl(`${prefix}${declare(g.type, g.name)}`, g.value, g.type, line);
     } else {
       this.line(`${prefix}${declare(g.type, g.name)} = ${this.expr(g.value).c};`, line);
     }
@@ -410,8 +411,51 @@ class Emitter {
 
   /** `{1, 2, 3}`; for a char array, one-character strings become char literals (`'A'`). */
   private arrayInit(list: Expr & { kind: "List" }, type?: CType): string {
+    return `{${this.arrayElements(list, type).join(", ")}}`;
+  }
+
+  private arrayElements(list: Expr & { kind: "List" }, type?: CType): string[] {
     const char = type?.base === "char";
-    return `{${list.elts.map((e) => (char && e.kind === "Str" && e.value.length === 1 ? charLiteral(e.value) : this.expr(e).c)).join(", ")}}`;
+    return list.elts.map((e) => (char && e.kind === "Str" && e.value.length === 1 ? charLiteral(e.value) : this.expr(e).c));
+  }
+
+  /**
+   * `decl = {…};` for an array initialiser. A list written over several rows keeps its rows, so the
+   * comments on them stay next to their elements (and each row maps to its Python line).
+   */
+  private arrayDecl(decl: string, list: Expr & { kind: "List" }, type: CType | undefined, line: number): void {
+    const elements = this.arrayElements(list, type);
+    const rows: { line: number; items: string[] }[] = [];
+    list.elts.forEach((e, i) => {
+      const row = rows.at(-1);
+      if (row?.line === e.loc.line) row.items.push(elements[i]);
+      else rows.push({ line: e.loc.line, items: [elements[i]] });
+    });
+    if (rows.length < 2) {
+      this.line(`${decl} = {${elements.join(", ")}};`, line);
+      return;
+    }
+    this.line(`${decl} = {`, line);
+    this.indent++;
+    let previous = line;
+    rows.forEach((row, i) => {
+      this.flushComments(row.line, previous); // full-line comments between rows
+      this.line(row.items.join(", ") + (i < rows.length - 1 ? "," : ""), row.line);
+      previous = row.line;
+    });
+    const end = list.loc.endLine ?? previous;
+    this.flushComments(end, previous);
+    this.indent--;
+    this.line("};", end > previous ? end : undefined);
+  }
+
+  /**
+   * Comments inside a statement written over several lines (other than its first line, whose trailing
+   * comment `line()` already placed): emitted as full-line comments right after the statement.
+   */
+  private flushStatementComments(s: Stmt): void {
+    if (s.kind === "If" || s.kind === "While" || s.kind === "For" || s.kind === "FunctionDef") return;
+    if (s.loc.endLine) this.flushComments(s.loc.endLine + 1, s.loc.line);
   }
 
   // ================================================================ functions
@@ -594,6 +638,7 @@ class Emitter {
       this.flushComments(s.loc.line, this.fn?.info.def.loc.line ?? 0);
       if (this.gapBefore(s.loc.line)) this.blank();
       this.stmt(s);
+      this.flushStatementComments(s);
     }
   }
 
@@ -659,8 +704,8 @@ class Emitter {
           const init = isString(local.type) || local.type.object ? "" : local.type.base === "bool" ? " = false" : " = 0";
           return this.line(`${declare(local.type, target.id)}${init};`, line);
         }
-        const init = value.kind === "List" ? this.arrayInit(value, local.type) : this.expr(value).c;
-        return this.line(`${declare(local.type, target.id)} = ${init};`, line);
+        if (value.kind === "List") return this.arrayDecl(declare(local.type, target.id), value, local.type, line);
+        return this.line(`${declare(local.type, target.id)} = ${this.expr(value).c};`, line);
       }
       if (!value) return; // bare annotation of an existing variable
       const g = this.fn && !local && this.globals.get(target.id);
@@ -1113,7 +1158,8 @@ class Emitter {
         const x = one();
         if (!x) return { c: "0", p: PREC.primary, t: INT };
         if (x.t.array) return { c: `(int)(sizeof(${x.c}) / sizeof(${this.wrap(x, PREC.primary)}[0]))`, p: PREC.unary, t: INT };
-        if (isString(x.t)) return { c: `${x.literal ? `String(${x.c})` : this.wrap(x, PREC.primary)}.length()`, p: PREC.primary, t: INT };
+        // String::length() is unsigned: cast, so `i < len(s)` compares two ints (no -Wsign-compare warning)
+        if (isString(x.t)) return { c: `(int)${x.literal ? `String(${x.c})` : this.wrap(x, PREC.primary)}.length()`, p: PREC.unary, t: INT };
         this.error(e.loc, "len() supports arrays and strings");
         return { c: "0", p: PREC.primary, t: INT };
       }

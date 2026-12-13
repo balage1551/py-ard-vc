@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A list written over several lines keeps its rows in the `.ino`, with the comments on them; before, those
+  comments ended up at the end of the file. Comments inside other multi-line statements now follow the statement.
+- `len()` of a string is an `int`, so `for i in range(len(text))` no longer causes a signed/unsigned compiler warning.
+
 ## 0.2.1 — 2026-12-13
 
 - Full user guide on the Marketplace page: quick start, the Python subset, examples, libraries (using,

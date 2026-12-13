@@ -8,6 +8,8 @@ export interface Loc {
   line: number;
   column: number;
   length: number;
+  /** Last line of the node, when it spans several lines (e.g. a list literal written over several rows). */
+  endLine?: number;
 }
 
 // ---------------------------------------------------------------- types

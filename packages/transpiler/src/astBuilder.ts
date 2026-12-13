@@ -19,7 +19,9 @@ export function locOf(ctx: ParserRuleContext | TerminalNode | Token): Loc {
   const start = ctx.start!;
   const stop = ctx.stop ?? start;
   const sameLine = stop.line === start.line && stop.stop >= start.start;
-  return { line: start.line, column: start.column, length: sameLine ? stop.stop - start.start + 1 : tokenLength(start) };
+  const loc: Loc = { line: start.line, column: start.column, length: sameLine ? stop.stop - start.start + 1 : tokenLength(start) };
+  if (stop.line > start.line) loc.endLine = stop.line;
+  return loc;
 }
 
 function tokenLoc(t: Token): Loc {
