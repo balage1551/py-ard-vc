@@ -4,7 +4,7 @@ Status as of 2026-12-13. Items marked **(decide)** need your choice; the rest ar
 
 ## 1. Accounts and identity
 
-- [ ] **(decide)** Publisher ID. Create it at <https://marketplace.visualstudio.com/manage> (sign in with a Microsoft
+- [x] Publisher ID: `Balage1551`. Create it at <https://marketplace.visualstudio.com/manage> (sign in with a Microsoft
       account). `packages/vscode-ext/package.json` currently says `"publisher": "py-ard"`; it must match the ID you
       create, and the ID cannot be changed later. The extension ID becomes `<publisher>.py-ard-vscode`.
 - [ ] **(decide)** Extension `name` (`py-ard-vscode`) and `displayName` (`py-ard: Python for Arduino`). The display
@@ -37,7 +37,7 @@ Status as of 2026-12-13. Items marked **(decide)** need your choice; the rest ar
 - [x] Add `"repository"`, `"bugs"`, `"homepage"` (needs a public repo, e.g. on GitHub), then remove
       `--allow-missing-repository` from the `package` script. Without a repository, relative image links in the
       README break on the Marketplace.
-- [ ] Add `"icon": "images/icon.png"`: 128×128 PNG (256×256 looks better on high-DPI), not SVG. `.vscodeignore`
+- [x] Add `"icon": "images/icon.png"` (original artwork, source in images/icon.svg): 128×128 PNG (256×256 looks better on high-DPI), not SVG. `.vscodeignore`
       excludes everything not listed, so add `!images/icon.png` to it.
 - [x] Add `"keywords"` (max 30), e.g. `arduino`, `python`, `transpiler`, `microcontroller`, `avr`, `education`,
       `arduino-cli`.

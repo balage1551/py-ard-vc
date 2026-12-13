@@ -3,8 +3,13 @@
   "displayName": "py-ard: Python for Arduino",
   "description": "Write Arduino sketches in a Python subset; transpile to .ino and compile/upload with arduino-cli.",
   "version": "0.2.0",
-  "publisher": "py-ard",
+  "publisher": "Balage1551",
   "license": "MIT",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#00838A",
+    "theme": "dark"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/balage1551/py-ard-vc.git",
