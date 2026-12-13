@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 — 2026-12-13
 
 - A list written over several lines keeps its rows in the `.ino`, with the comments on them; before, those
   comments ended up at the end of the file. Comments inside other multi-line statements now follow the statement.
