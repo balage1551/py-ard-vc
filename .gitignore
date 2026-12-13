@@ -7,3 +7,5 @@ out/
 packages/transpiler/src/generated/
 .antlr/
 release/
+# copied from the root README.md by "npm run package" (the Marketplace page)
+packages/vscode-ext/README.md

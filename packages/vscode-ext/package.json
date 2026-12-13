@@ -312,7 +312,7 @@
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "package": "node esbuild.mjs --production && vsce package --no-dependencies"
+    "package": "node esbuild.mjs --production && node -e \"require('fs').copyFileSync('../../README.md', 'README.md')\" && vsce package --no-dependencies"
   },
   "dependencies": {
     "@py-ard/transpiler": "*",
