@@ -393,15 +393,20 @@ Other commands: **py-ard: Transpile to Arduino Sketch** (only writes the `.ino`)
 
 ## Completion and type checks (Pylance)
 
-**py-ard: Add / Update Pylance Stubs** writes Python type stubs into the workspace folder:
+**py-ard: Add / Update Pylance Stubs** writes Python type stubs into the `typings` folder of the workspace folder:
 
-- `typings/Arduino.pyi`, the Arduino API, and `__builtins__.pyi`, which makes it available without imports;
-- `typings/<Header>.pyi` for every header of every installed library, generated from the C++ header, so `lcd.` lists
+- `Arduino.pyi`, the Arduino API, and `__builtins__.pyi`, which makes it available without imports;
+- `<Header>.pyi` for every header of every installed library, generated from the C++ header, so `lcd.` lists
   LiquidCrystal's methods and a misspelt method is underlined.
 
 py-ard offers this the first time you open a `.ard.py` in a folder, and refreshes the library stubs after each library
 install. If completion doesn't update, run **Python: Restart Language Server**. Add the stub files to version control
 or ignore them, as you prefer; they can always be regenerated.
+
+To keep the stubs out of your projects, set `pyArd.stubsPath` in your **user** settings to a folder of its own,
+for example `~/py-ard-stubs`. py-ard then writes the stubs there once, and points Pylance at that folder in your user
+settings (`python.analysis.stubPath`), so every project uses it. The library stubs follow the board and libraries of
+the project they were last generated from.
 
 ## Settings
 
@@ -428,7 +433,7 @@ workspace folder. In a multi-root workspace the settings can differ per folder.
 | `pyArd.lineDirectives` | `true` | `#line` directives, so compiler errors point at the Python line. |
 | `pyArd.headerOverrides` | `{}` | Module → header, for libraries whose header has another name. |
 | `pyArd.offerStubs` | `true` | Offer the Pylance stubs when a `.ard.py` is opened in a folder without them. |
-| `pyArd.stubsPath` | `typings` | Folder of the generated `.pyi` files (`__builtins__.pyi` stays in the folder root). |
+| `pyArd.stubsPath` | `typings` | Folder of the stub files: relative to the workspace folder, or an absolute folder shared by all projects. |
 | `pyArd.configurePylance` | `true` | Let **Add Stubs** set `python.analysis.stubPath` and silence `reportMissingModuleSource`. |
 
 In Restricted Mode (folders you haven't marked as trusted), the settings that name programs, files or folders

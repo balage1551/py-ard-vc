@@ -276,12 +276,12 @@
             "type": "string",
             "default": "typings",
             "scope": "resource",
-            "markdownDescription": "Folder for the generated stubs (`Arduino.pyi` and one `.pyi` per library header), relative to the workspace folder. `__builtins__.pyi` always goes to the workspace root, where Pylance looks for it. If this is not `typings`, `python.analysis.stubPath` is set to match (see `#pyArd.configurePylance#`)."
+            "markdownDescription": "Folder of the Pylance stubs (`__builtins__.pyi`, `Arduino.pyi` and one `.pyi` per library header). A relative path is inside the workspace folder. An absolute one (e.g. `~/py-ard-stubs`) can be shared by all projects: set it in the user settings, and nothing is written into the projects. If this is not `typings`, `python.analysis.stubPath` is set to match, at the same level as this setting (see `#pyArd.configurePylance#`)."
           },
           "pyArd.configurePylance": {
             "type": "boolean",
             "default": true,
-            "markdownDescription": "When adding stubs, set the Pylance settings they need in the workspace folder: `python.analysis.stubPath` (if `#pyArd.stubsPath#` is not the default) and `reportMissingModuleSource: none`.",
+            "markdownDescription": "Set the Pylance settings the stubs need, at the level where `#pyArd.stubsPath#` is set (the workspace folder if it is not set): `python.analysis.stubPath` (if `#pyArd.stubsPath#` is not the default) and `reportMissingModuleSource: none`.",
             "scope": "resource"
           }
         }

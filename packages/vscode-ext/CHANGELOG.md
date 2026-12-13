@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `pyArd.stubsPath` can be a folder outside the project, shared by all projects: set it in the user settings (for
+  example `~/py-ard-stubs`), and nothing is written into the projects. All stub files, `__builtins__.pyi` included,
+  now go into that folder (`typings` by default); the `__builtins__.pyi` that earlier versions put in the project root
+  is removed when the stubs are updated. Pylance's `stubPath` is set at the same level as `pyArd.stubsPath`.
+
 ## 0.2.2 — 2026-12-13
 
 - A list written over several lines keeps its rows in the `.ino`, with the comments on them; before, those

@@ -541,12 +541,19 @@ function updateStatusBar(): void {
 const stubsAskedThisSession = new Set<string>();
 
 /**
- * Offers the stubs when a .ard.py is opened in a folder without them (or with the old single-file
- * layout): once per session, or never again after "Don't Ask Again".
+ * Offers the stubs when a .ard.py is opened in a folder whose stubs folder lacks them (or has the layout of
+ * 0.2.2 and earlier, with __builtins__.pyi in the folder root): once per session, or never again after
+ * "Don't Ask Again".
  */
 async function offerStubs(doc: vscode.TextDocument): Promise<void> {
   const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
-  if (!folder || !config(folder.uri).get<boolean>("offerStubs", true) || hasCoreStubs(folder.uri.fsPath, stubsDirOf(folder))) return;
+  if (!folder || !config(folder.uri).get<boolean>("offerStubs", true)) return;
+  const stubsDir = stubsDirOf(folder);
+  if (hasCoreStubs(stubsDir)) {
+    // a shared stubs folder, filled from another project: point this one's Pylance at it too
+    if (!isInside(folder.uri.fsPath, stubsDir) && config(folder.uri).get<boolean>("configurePylance", true)) await configurePylance(folder, stubsDir);
+    return;
+  }
   const key = folder.uri.toString();
   if (stubsAskedThisSession.has(key) || context.workspaceState.get(`stubsNever:${key}`)) return;
   stubsAskedThisSession.add(key);
@@ -559,7 +566,7 @@ async function offerStubs(doc: vscode.TextDocument): Promise<void> {
   else if (choice === "Don't Ask Again") await context.workspaceState.update(`stubsNever:${key}`, true);
 }
 
-/** Writes core + library stubs into the workspace folder and sets up Pylance for stub-only modules. */
+/** Writes core + library stubs into the stubs folder and points Pylance at it. */
 async function addStubs(folder?: vscode.WorkspaceFolder): Promise<void> {
   const doc = vscode.window.activeTextEditor?.document;
   folder ??= (doc && vscode.workspace.getWorkspaceFolder(doc.uri)) ?? vscode.workspace.workspaceFolders?.[0];
@@ -569,31 +576,31 @@ async function addStubs(folder?: vscode.WorkspaceFolder): Promise<void> {
   }
   const dir = folder.uri.fsPath;
   const stubsDir = stubsDirOf(folder);
-  writeCoreStubs(context.asAbsolutePath("stubs"), dir, stubsDir);
+  writeCoreStubs(context.asAbsolutePath("stubs"), stubsDir, dir);
   const libs = await refreshLibraryStubs(folder);
   if (config(folder.uri).get<boolean>("configurePylance", true)) await configurePylance(folder, stubsDir);
 
-  const shown = path.relative(dir, stubsDir).replace(/\\/g, "/") || stubsDir;
+  const shown = isInside(dir, stubsDir) ? `${folder.name}/${path.relative(dir, stubsDir).replace(/\\/g, "/")}` : stubsDir;
   void vscode.window.showInformationMessage(
-    `py-ard: Pylance stubs added to ${folder.name}: Arduino core${libs ? ` + ${libs.written.length} library headers` : ""} (${shown}/).`,
+    `py-ard: Pylance stubs written to ${shown}: Arduino core${libs ? ` + ${libs.written.length} library headers` : ""}.`,
   );
 }
 
-/** Folder of the generated .pyi files (pyArd.stubsPath, default typings/ in the workspace folder). */
+/** Folder of the .pyi files (pyArd.stubsPath): default typings/ in the workspace folder, or a shared folder anywhere. */
 function stubsDirOf(folder: vscode.WorkspaceFolder): string {
   return pathSetting("stubsPath", folder.uri, DEFAULT_STUBS_DIR);
 }
 
 /**
  * Points Pylance at the stubs folder when it is not its default (typings/), and silences "stub has no
- * source": library stubs have no Python source behind them, which is expected.
+ * source": library stubs have no Python source behind them, which is expected. Both go to the level where
+ * pyArd.stubsPath is set, so a shared stubs folder set in the user settings needs no per-project settings.
  */
 async function configurePylance(folder: vscode.WorkspaceFolder, stubsDir: string): Promise<void> {
   const python = vscode.workspace.getConfiguration("python.analysis", folder.uri);
-  const target = vscode.ConfigurationTarget.WorkspaceFolder;
-  const rel = path.relative(folder.uri.fsPath, stubsDir);
-  const stubPath = rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel.replace(/\\/g, "/") : stubsDir;
-  if (stubPath !== DEFAULT_STUBS_DIR || python.inspect("stubPath")?.workspaceFolderValue !== undefined) {
+  const target = settingTarget("stubsPath", folder.uri);
+  const stubPath = isInside(folder.uri.fsPath, stubsDir) ? path.relative(folder.uri.fsPath, stubsDir).replace(/\\/g, "/") : stubsDir;
+  if (stubPath !== DEFAULT_STUBS_DIR || python.get<string>("stubPath", DEFAULT_STUBS_DIR) !== DEFAULT_STUBS_DIR) {
     if (python.get<string>("stubPath") !== stubPath) await python.update("stubPath", stubPath, target);
   }
   const overrides = { ...(python.get<Record<string, string>>("diagnosticSeverityOverrides") ?? {}) };
@@ -601,6 +608,16 @@ async function configurePylance(folder: vscode.WorkspaceFolder, stubsDir: string
     overrides.reportMissingModuleSource = "none";
     await python.update("diagnosticSeverityOverrides", overrides, target);
   }
+}
+
+/** The most specific level where a pyArd setting is set; the workspace folder when it is not set anywhere. */
+function settingTarget(key: string, scope: vscode.Uri): vscode.ConfigurationTarget {
+  const i = config(scope).inspect(key);
+  if (i?.workspaceFolderValue === undefined && i?.workspaceValue !== undefined) return vscode.ConfigurationTarget.Workspace;
+  if (i?.workspaceFolderValue === undefined && i?.workspaceValue === undefined && i?.globalValue !== undefined) {
+    return vscode.ConfigurationTarget.Global;
+  }
+  return vscode.ConfigurationTarget.WorkspaceFolder;
 }
 
 /** Regenerates <stubs>/<Lib>.pyi from the installed libraries' headers. Returns undefined without arduino-cli. */
@@ -623,11 +640,17 @@ async function refreshLibraryStubs(folder: vscode.WorkspaceFolder): Promise<Libr
 /** After a library install: refresh the library stubs of every folder that uses py-ard stubs. */
 async function refreshAllLibraryStubs(): Promise<void> {
   for (const folder of vscode.workspace.workspaceFolders ?? []) {
-    if (hasCoreStubs(folder.uri.fsPath, stubsDirOf(folder))) await refreshLibraryStubs(folder);
+    if (hasCoreStubs(stubsDirOf(folder))) await refreshLibraryStubs(folder);
   }
 }
 
 // ================================================================ helpers
+
+/** True when child is a folder strictly inside dir. */
+function isInside(dir: string, child: string): boolean {
+  const rel = path.relative(dir, child);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
 
 function quoteArgs(args: string[]): string {
   return args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(" ");
