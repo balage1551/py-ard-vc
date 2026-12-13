@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-13
+
+First Marketplace release. MIT licensed.
 
 - New settings: `pyArd.arduinoCliConfigFile`, `pyArd.compileExtraArgs`, `pyArd.uploadExtraArgs`,
   `pyArd.monitorExtraArgs`, `pyArd.libraryPaths` (extra library folders for compiling and stubs), `pyArd.buildPath`,

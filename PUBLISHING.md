@@ -19,44 +19,44 @@ Status as of 2026-12-13. Items marked **(decide)** need your choice; the rest ar
 
 ## 2. Legal
 
-- [ ] **(decide)** License. `package.json` says `"license": "UNLICENSED"` and the package script passes
+- [x] License: MIT (repo root and packages/vscode-ext). Was: `package.json` says `"license": "UNLICENSED"` and the package script passes
       `--skip-license`. Pick one (MIT is the usual choice for VS Code extensions), add `LICENSE` to the repo root
       and to `packages/vscode-ext/`, set `"license"`, and remove `--skip-license`.
-- [ ] **Arduino trademark.** "Arduino" is a registered trademark. "… for Arduino" is the form Arduino's trademark
+- [x] **Arduino trademark.** Disclaimer added to the extension README. "Arduino" is a registered trademark. "… for Arduino" is the form Arduino's trademark
       policy tolerates for compatible tools; don't use their logo, and add a line to the README such as
       "py-ard is not affiliated with or endorsed by Arduino SA."
 - [ ] **Elegoo material.** `examples-c/` (Elegoo's lesson code and library ZIPs) and `libs/` are not in the `.vsix`
       (see `.vscodeignore`), but they would be public if you publish the repository. Check Elegoo's terms and each
       library's license before pushing them to a public repo, or keep them out of it (and out of `examples-py`
       if the ports count as derived work).
-- [ ] Privacy: py-ard sends no telemetry. Say so in the README; nothing else is needed.
+- [x] Privacy: py-ard sends no telemetry (stated in the README). Say so in the README; nothing else is needed.
 
 ## 3. Manifest (`packages/vscode-ext/package.json`)
 
-- [ ] Remove `"private": true`.
-- [ ] Add `"repository"`, `"bugs"`, `"homepage"` (needs a public repo, e.g. on GitHub), then remove
+- [x] Remove `"private": true`.
+- [x] Add `"repository"`, `"bugs"`, `"homepage"` (needs a public repo, e.g. on GitHub), then remove
       `--allow-missing-repository` from the `package` script. Without a repository, relative image links in the
       README break on the Marketplace.
 - [ ] Add `"icon": "images/icon.png"`: 128×128 PNG (256×256 looks better on high-DPI), not SVG. `.vscodeignore`
       excludes everything not listed, so add `!images/icon.png` to it.
-- [ ] Add `"keywords"` (max 30), e.g. `arduino`, `python`, `transpiler`, `microcontroller`, `avr`, `education`,
+- [x] Add `"keywords"` (max 30), e.g. `arduino`, `python`, `transpiler`, `microcontroller`, `avr`, `education`,
       `arduino-cli`.
-- [ ] Categories: consider adding `"Education"` next to `"Programming Languages"`.
+- [x] Categories: added `"Education"` next to `"Programming Languages"`.
 - [ ] Optional: `"galleryBanner": { "color": "#…", "theme": "dark" }`, `"pricing": "Free"`, `"qna": "marketplace"`
       or a link to GitHub discussions.
 - [ ] `engines.vscode` is `^1.109.0`: fine, but users on older VS Code can't install it. Keep `@types/vscode` in step.
-- [ ] Bump `version` (suggest 0.2.0 for the settings work) and date the "Unreleased" CHANGELOG entry.
+- [x] Bump `version` (0.2.0) (suggest 0.2.0 for the settings work) and date the "Unreleased" CHANGELOG entry.
 - [ ] Optional: publish the first build as pre-release (`vsce package --pre-release`) to get feedback.
 
 ## 4. README (the Marketplace page)
 
 - [ ] Screenshots or a short GIF: editing a `.ard.py` with completion, an error underlined on the Python line,
       the Compile/Upload buttons, the board/port status bar. Use https URLs or repository-relative paths.
-- [ ] A "Getting started" section: install arduino-cli (Windows/macOS/Linux), `arduino-cli core install arduino:avr`,
+- [x] A "Getting started" section: install arduino-cli (Windows/macOS/Linux), `arduino-cli core install arduino:avr`,
       install the Python extension, create `Blink/Blink.ard.py`, click Compile.
 - [ ] Link to a language reference for the Python subset (what is supported, `byref`, type annotations).
-- [ ] The settings table and Restricted Mode note (done in this change).
-- [ ] The trademark disclaimer and "no telemetry" line.
+- [x] The settings table and Restricted Mode note (done in this change).
+- [x] The trademark disclaimer and "no telemetry" line.
 
 ## 5. Testing before release
 
@@ -68,7 +68,7 @@ Status as of 2026-12-13. Items marked **(decide)** need your choice; the rest ar
       (compile + stubs), `stubsPath` other than `typings` (Pylance picks up `python.analysis.stubPath`),
       `buildPath`, `compileExtraArgs: ["--verbose"]`, and a folder opened in Restricted Mode.
 - [ ] Without the Python extension installed: py-ard still compiles/uploads; Add Stubs still writes files.
-- [ ] `npx vsce ls` shows only `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`, `dist/extension.js`,
+- [x] `npx vsce ls` shows only `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`, `dist/extension.js`,
       `stubs/*.pyi` and the icon.
 
 ## 6. Optional: Open VSX (VSCodium, Cursor, Windsurf, Gitpod…)

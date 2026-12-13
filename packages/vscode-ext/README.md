@@ -16,11 +16,23 @@ def loop():
     delay(500)
 ```
 
-## Requirements
+## Getting started
 
-- [arduino-cli](https://arduino.github.io/arduino-cli/) with the core for your board
-  (Windows: `winget install --id ArduinoSA.CLI -e --source winget`, then `arduino-cli core install arduino:avr`).
-- The Python extension (Pylance) for completion in `.ard.py` files (optional).
+1. Install [arduino-cli](https://arduino.github.io/arduino-cli/latest/installation/):
+   - Windows: `winget install --id ArduinoSA.CLI -e --source winget`
+   - macOS: `brew install arduino-cli`
+   - Linux: see the installation page; add yourself to the `dialout` group (or your distribution's equivalent)
+     so uploads can open the serial port.
+2. Install the core for your board, e.g. for the UNO: `arduino-cli core update-index` and
+   `arduino-cli core install arduino:avr`.
+3. Optional, recommended: the [Python extension](https://marketplace.visualstudio.com/items?itemName=ms-python.python)
+   (Pylance) for completion and type checks in `.ard.py` files.
+4. Create a folder `Blink` with a file `Blink.ard.py` (the code above), open it, and click **✓ Compile**.
+   Accept "Add Stubs" when py-ard offers it.
+5. Plug in the board, pick the port in the status bar, and click **→ Upload**.
+
+If VS Code says arduino-cli is not found, restart VS Code (it may have been started before arduino-cli was
+installed), or set `pyArd.arduinoCliPath`.
 
 ## Use
 
@@ -73,3 +85,17 @@ settings, so a downloaded project cannot make py-ard run a different program.
 
 A Python subset: no classes, exceptions, dicts, tuples, lambdas or slicing (reported as errors). Libraries are
 used through their C++ API, e.g. `lcd = LiquidCrystal(7, 8, 9, 10, 11, 12)`, `dht.measure(byref(t), byref(h))`.
+
+## Privacy
+
+py-ard collects no telemetry and sends nothing anywhere. It runs arduino-cli on your machine; arduino-cli itself
+downloads board cores and libraries when you ask it to install them.
+
+## Feedback
+
+Bugs and ideas: [GitHub issues](https://github.com/balage1551/py-ard-vc/issues).
+
+---
+
+py-ard is an independent project, not affiliated with or endorsed by Arduino SA. "Arduino" is a trademark of
+Arduino SA. Licensed under the [MIT License](LICENSE).
