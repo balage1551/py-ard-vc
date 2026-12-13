@@ -217,6 +217,11 @@ compiler unchanged, so newer or board-specific functions work too.
 
 ## Examples
 
+The complete example sketches are in the [examples-py](https://github.com/balage1551/py-ard-vc/tree/main/examples-py)
+folder of the GitHub repository; they are not installed with the extension. To try them, download the repository
+(**Code → Download ZIP** on GitHub, or `git clone https://github.com/balage1551/py-ard-vc.git`) and open the
+`examples-py` folder in VS Code. A few short ones first:
+
 **Button and serial output:**
 
 ```python
@@ -294,9 +299,14 @@ def loop():
     delay(1000)
 ```
 
-More: the [examples-py](https://github.com/balage1551/py-ard-vc/tree/main/examples-py) folder in the repository has 31
-complete sketches, one for each lesson of a common Arduino starter kit (LEDs, buttons, buzzers, servo, LCD, keypad,
-sensors, real-time clock, RFID, stepper motors, …), each with the generated `.ino` next to it.
+More in [examples-py](https://github.com/balage1551/py-ard-vc/tree/main/examples-py), each with the generated `.ino`
+next to it:
+
+- one sketch for each lesson of a common Arduino starter kit (LEDs, buttons, buzzers, servo, LCD, keypad, sensors,
+  real-time clock, RFID, stepper motors, …);
+- `Extra/morse`: plays a text as Morse code on an LED, with the text, speed and pin as variables at the top;
+- `Extra/lcd_counter`: counts up on a 16×2 LCD, with the LED on pin 13 showing odd or even;
+- `Extra/features`: uses most of the supported Python subset (a compile test, not meant to run on a board).
 
 ## Libraries
 
