@@ -80,4 +80,29 @@ Status as of 2026-12-13. Items marked **(decide)** need your choice; the rest ar
 
 - [ ] Update `install/INSTALL.md`: the extension can now be installed from the Marketplace
       (`code --install-extension <publisher>.py-ard-vscode`) instead of from the `.vsix`.
-- [ ] CI (GitHub Actions): typecheck + tests on push; publish on a version tag.
+- [x] CI (GitHub Actions): `.github/workflows/ci.yml` builds, type-checks and tests on every push and pull request
+      (Ubuntu and Windows) and keeps the `.vsix` as a downloadable artifact.
+- [x] Release workflow: `.github/workflows/release.yml` publishes on a version tag (see below).
+- [ ] One-time: create the Trusted Publishing policy (below) after the first manual upload.
+
+## Releasing a new version (automated)
+
+One-time setup, after the extension exists on the Marketplace (the first upload is manual):
+
+1. <https://marketplace.visualstudio.com/manage/publishers/Balage1551> → **Trusted Publishing** → **Create**.
+2. Provider GitHub, repository owner `balage1551`, repository `py-ard-vc`, workflow file `release.yml`.
+   Leave the environment empty (the workflow uses none).
+
+Each release:
+
+1. Set `"version"` in `packages/vscode-ext/package.json` (e.g. `0.3.0`) and add a dated `## 0.3.0 — <date>`
+   entry to `packages/vscode-ext/CHANGELOG.md`. Commit and push.
+2. Tag and push the tag:
+   ```powershell
+   git tag v0.3.0
+   git push origin v0.3.0
+   ```
+3. The **Release** workflow checks that the tag matches the version, builds, tests, publishes to the Marketplace
+   (`vsce publish --oidc`, no stored token) and creates a GitHub release with the `.vsix` attached.
+   Watch it under the repository's **Actions** tab. A version that is already on the Marketplace is skipped,
+   so re-running a failed workflow is safe.

@@ -1,0 +1,57 @@
+# Publishes the extension when a version tag is pushed:
+#   1. set "version" in packages/vscode-ext/package.json and date the CHANGELOG entry, commit
+#   2. git tag v0.3.0 && git push origin v0.3.0
+# Authentication is Marketplace Trusted Publishing (OpenID Connect): no token is stored in the repository.
+# One-time setup on the Marketplace: publisher Balage1551 → Trusted Publishing → Create, with
+# repository balage1551/py-ard-vc and workflow file release.yml (see PUBLISHING.md).
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write # create the GitHub release
+  id-token: write # Marketplace Trusted Publishing
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Check that the tag matches the extension version
+        run: |
+          version=$(node -p "require('./packages/vscode-ext/package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match packages/vscode-ext/package.json version $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run package
+
+      - name: Publish to the Visual Studio Marketplace
+        working-directory: packages/vscode-ext
+        run: npx vsce publish --oidc --skip-duplicate --packagePath "py-ard-vscode-$VERSION.vsix"
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "packages/vscode-ext/py-ard-vscode-$VERSION.vsix" \
+            --title "py-ard $VERSION" \
+            --notes "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/packages/vscode-ext/CHANGELOG.md). Install: search \"py-ard\" in VS Code's Extensions view, or download the .vsix below."

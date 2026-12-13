@@ -1,0 +1,44 @@
+# Build, type-check and test on every push and pull request; the .vsix is kept as a downloadable artifact.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - run: npm ci
+
+      # build first: the extension's type check reads the transpiler's generated .d.ts files
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Package
+        if: matrix.os == 'ubuntu-latest'
+        run: npm run package
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: vsix
+          path: packages/vscode-ext/*.vsix
+          if-no-files-found: error
