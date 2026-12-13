@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <!-- py-ard icon: original artwork (a microcontroller chip with a snake), not the Python or Arduino logos. -->
   <defs>
-    <linearGradient id="snake" gradientUnits="userSpaceOnUse" x1="160" y1="88" x2="96" y2="172">
+    <linearGradient id="snake" gradientUnits="userSpaceOnUse" x1="100" y1="184" x2="100" y2="84">
       <stop offset="0" stop-color="#4B8BBE"/>
       <stop offset="0.5" stop-color="#4B8BBE"/>
       <stop offset="0.62" stop-color="#FFD43B"/>
@@ -25,11 +25,11 @@
   <!-- chip body with notch -->
   <rect x="60" y="54" width="136" height="160" rx="12" fill="#1C2830"/>
   <circle cx="128" cy="54" r="12" fill="#00838A"/>
-  <!-- snake -->
-  <path d="M 154 94 C 104 80, 84 122, 128 132 C 170 142, 160 186, 100 180"
-        fill="none" stroke="url(#snake)" stroke-width="20" stroke-linecap="round"/>
-  <ellipse cx="160" cy="94" rx="17" ry="14" fill="#4B8BBE"/>
-  <circle cx="165" cy="89" r="4" fill="#FFFFFF"/>
-  <circle cx="166" cy="89" r="2" fill="#1C2830"/>
-  <path d="M 176 97 l 10 2 m -10 -2 l 9 6" stroke="#E8505B" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- snake forming a P: head at the foot of the stem, up the stem, round the bowl -->
+  <path d="M 100 180 L 100 100 C 100 72, 164 70, 164 108 C 164 146, 112 146, 100 140"
+        fill="none" stroke="url(#snake)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="106" cy="184" rx="18" ry="14" fill="#4B8BBE"/>
+  <circle cx="112" cy="179" r="4" fill="#FFFFFF"/>
+  <circle cx="113" cy="179" r="2" fill="#1C2830"/>
+  <path d="M 123 187 l 10 2 m -10 -2 l 9 6" stroke="#E8505B" stroke-width="2.5" stroke-linecap="round"/>
 </svg>
